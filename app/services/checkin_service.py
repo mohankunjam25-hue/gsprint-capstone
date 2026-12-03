@@ -1,125 +1,77 @@
-
-from datetime import datetime, timedelta, timezone
-
-from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.checkin import Checkin
 from app.schemas.checkin import CheckinCreate
 
 
-class CheckinService:
+def create_checkin(db: Session, checkin_data: CheckinCreate):
+    duration = int(
+        (checkin_data.ended_at - checkin_data.started_at).total_seconds() // 60
+    )
 
-    @staticmethod
-    def create_checkin(
-        db: Session,
-        user_id: int,
-        checkin_data: CheckinCreate,
-    ) -> Checkin:
+    checkin = Checkin(
+        user_id=1,  # Temporary: authentication is not implemented yet
+        started_at=checkin_data.started_at,
+        ended_at=checkin_data.ended_at,
+        duration_minutes=duration,
+        topic_note=checkin_data.topic_note,
+    )
 
-        started_at = checkin_data.started_at
-        ended_at = checkin_data.ended_at
-        topic_note = checkin_data.topic_note
+    db.add(checkin)
+    db.commit()
+    db.refresh(checkin)
 
-        now = datetime.now(timezone.utc)
+    return checkin
 
-        # Validate session time
-        if ended_at <= started_at:
-            raise ValueError("End time must be after start time.")
 
-        if started_at > now or ended_at > now:
-            raise ValueError("Future check-ins are not allowed.")
+def get_checkin(db: Session, checkin_id: int):
+    return (
+        db.query(Checkin)
+        .filter(Checkin.id == checkin_id)
+        .first()
+    )
 
-        # Maximum backdate: 24 hours
-        if started_at < now - timedelta(hours=24):
-            raise ValueError("Check-in cannot be older than 24 hours.")
 
-        # Duration must be between 15 and 240 minutes
-        duration_minutes = int(
-            (ended_at - started_at).total_seconds() / 60
-        )
+def get_all_checkins(db: Session):
+    return (
+        db.query(Checkin)
+        .order_by(Checkin.created_at.desc())
+        .all()
+    )
 
-        if not 15 <= duration_minutes <= 240:
-            raise ValueError(
-                "Session duration must be between 15 and 240 minutes."
-            )
 
-        # Check overlapping sessions for the same user
-        overlapping_checkin = db.scalar(
-            select(Checkin).where(
-                Checkin.user_id == user_id,
-                Checkin.voided_at.is_(None),
-                Checkin.started_at < ended_at,
-                Checkin.ended_at > started_at,
-            )
-        )
+def update_checkin(
+    db: Session,
+    checkin_id: int,
+    checkin_data: CheckinCreate,
+):
+    checkin = get_checkin(db, checkin_id)
 
-        if overlapping_checkin:
-            raise ValueError("This session overlaps with another check-in.")
+    if checkin is None:
+        return None
 
-        # Daily limit: 600 minutes
-        day_start = started_at.replace(
-            hour=0, minute=0, second=0, microsecond=0
-        )
-        day_end = day_start + timedelta(days=1)
+    duration = int(
+        (checkin_data.ended_at - checkin_data.started_at).total_seconds() // 60
+    )
 
-        daily_minutes = db.scalar(
-            select(func.coalesce(func.sum(Checkin.duration_minutes), 0))
-            .where(
-                Checkin.user_id == user_id,
-                Checkin.voided_at.is_(None),
-                Checkin.started_at >= day_start,
-                Checkin.started_at < day_end,
-            )
-        )
+    checkin.started_at = checkin_data.started_at
+    checkin.ended_at = checkin_data.ended_at
+    checkin.duration_minutes = duration
+    checkin.topic_note = checkin_data.topic_note
 
-        if daily_minutes + duration_minutes > 600:
-            raise ValueError("Daily check-in limit is 600 minutes.")
+    db.commit()
+    db.refresh(checkin)
 
-        # Create database record
-        checkin = Checkin(
-            user_id=user_id,
-            started_at=started_at,
-            ended_at=ended_at,
-            duration_minutes=duration_minutes,
-            topic_note=topic_note,
-        )
+    return checkin
 
-        db.add(checkin)
-        db.commit()
-        db.refresh(checkin)
 
-        return checkin
+def delete_checkin(db: Session, checkin_id: int):
+    checkin = get_checkin(db, checkin_id)
 
-    @staticmethod
-    def void_checkin(
-        db: Session,
-        user_id: int,
-        checkin_id: int,
-    ) -> Checkin:
+    if checkin is None:
+        return None
 
-        checkin = db.scalar(
-            select(Checkin).where(
-                Checkin.id == checkin_id,
-                Checkin.user_id == user_id,
-                Checkin.voided_at.is_(None),
-            )
-        )
+    db.delete(checkin)
+    db.commit()
 
-        if not checkin:
-            raise ValueError("Check-in not found.")
-
-        now = datetime.now(timezone.utc)
-
-        # Check-in can be voided within 30 minutes
-        if now - checkin.created_at > timedelta(minutes=30):
-            raise ValueError(
-                "Check-in can only be voided within 30 minutes."
-            )
-
-        checkin.voided_at = now
-
-        db.commit()
-        db.refresh(checkin)
-
-        return checkin
+    return checkin
