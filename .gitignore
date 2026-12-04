@@ -1,4 +1,7 @@
-# Python
+.venv/
+__pycache__/
+*.pyc
+*.db# Python
 __pycache__/
 *.py[cod]
 *.pyo
