@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 
+from app.database import Base, engine
 from app.models.campus import Campus
 from app.models.checkin import Checkin
 from app.models.pod import Pod
@@ -12,6 +13,8 @@ from app.routers.auth import router as auth_router
 from app.routers.campuses import router as campuses_router
 from app.routers.checkins import router as checkins_router
 from app.routers.subjects import router as subjects_router
+
+Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="GroupSprint API",
