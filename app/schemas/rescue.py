@@ -1,0 +1,23 @@
+from pydantic import BaseModel, ConfigDict, Field
+from datetime import datetime
+from typing import Optional
+
+
+class RescueCreate(BaseModel):
+    subject_id: int
+    topic_note: str = Field(min_length=10, max_length=500)
+
+
+class RescueResponse(BaseModel):
+    id: int
+    pod_id: int
+    requester_id: int
+    helper_id: Optional[int] = None
+    subject_id: int
+    topic_note: str
+    week_key: str
+    status: str
+    completed_at: Optional[datetime] = None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
