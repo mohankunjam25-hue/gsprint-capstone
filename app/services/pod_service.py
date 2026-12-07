@@ -1,0 +1,231 @@
+from datetime import datetime, timezone
+
+from fastapi import HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.models.campus import Campus
+from app.models.pod import Pod, generate_invite_code
+from app.models.pod_member import PodMember
+from app.models.user import User
+from app.schemas.pod import PodCreate, PodJoin
+
+
+def create_pod(db: Session, creator: User, pod_data: PodCreate) -> Pod:
+    """Create a study pod and add its creator as the owner."""
+
+    campus = db.get(Campus, pod_data.campus_id)
+
+    if campus is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Campus not found.",
+        )
+
+    active_pod_count = (
+        db.query(PodMember)
+        .join(Pod, PodMember.pod_id == Pod.id)
+        .filter(
+            PodMember.user_id == creator.id,
+            PodMember.left_at.is_(None),
+            Pod.status == "active",
+        )
+        .count()
+    )
+
+    if active_pod_count >= 2:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You can be a member of at most 2 active pods.",
+        )
+
+    try:
+        invite_code = None
+
+        for _ in range(10):
+            candidate = generate_invite_code()
+
+            existing_pod = (
+                db.query(Pod)
+                .filter(Pod.invite_code == candidate)
+                .first()
+            )
+
+            if existing_pod is None:
+                invite_code = candidate
+                break
+
+        if invite_code is None:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Could not generate a unique invite code.",
+            )
+
+        new_pod = Pod(
+            name=pod_data.name,
+            description=pod_data.description,
+            campus_id=pod_data.campus_id,
+            created_by=creator.id,
+            invite_code=invite_code,
+            status="active",
+        )
+
+        db.add(new_pod)
+        db.flush()
+
+        owner_membership = PodMember(
+            pod_id=new_pod.id,
+            user_id=creator.id,
+            role="owner",
+        )
+
+        db.add(owner_membership)
+        db.commit()
+        db.refresh(new_pod)
+
+        return new_pod
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+def join_pod(db: Session, user: User, join_data: PodJoin) -> Pod:
+    """Join an active study pod using its invite code."""
+
+    invite_code = join_data.invite_code.strip().upper()
+
+    pod = (
+        db.query(Pod)
+        .filter(
+            Pod.invite_code == invite_code,
+            Pod.status == "active",
+        )
+        .first()
+    )
+
+    if pod is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Active pod not found. Check the invite code.",
+        )
+
+    membership = (
+        db.query(PodMember)
+        .filter(
+            PodMember.pod_id == pod.id,
+            PodMember.user_id == user.id,
+        )
+        .first()
+    )
+
+    if membership is not None and membership.left_at is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="You are already a member of this pod.",
+        )
+
+    active_member_count = (
+        db.query(PodMember)
+        .filter(
+            PodMember.pod_id == pod.id,
+            PodMember.left_at.is_(None),
+        )
+        .count()
+    )
+
+    if active_member_count >= 6:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This pod already has 6 active members.",
+        )
+
+    active_pod_count = (
+        db.query(PodMember)
+        .join(Pod, PodMember.pod_id == Pod.id)
+        .filter(
+            PodMember.user_id == user.id,
+            PodMember.left_at.is_(None),
+            Pod.status == "active",
+        )
+        .count()
+    )
+
+    if active_pod_count >= 2:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You can be a member of at most 2 active pods.",
+        )
+
+    try:
+        if membership is not None:
+            membership.left_at = None
+            membership.joined_at = datetime.now(timezone.utc)
+        else:
+            membership = PodMember(
+                pod_id=pod.id,
+                user_id=user.id,
+                role="member",
+            )
+            db.add(membership)
+
+        db.commit()
+        db.refresh(pod)
+
+        return pod
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+
+    def leave_pod(db: Session, user: User, pod_id: int) -> dict:
+    """Allow an active member to leave a study pod."""
+
+    # 1. Find the pod.
+    pod = db.get(Pod, pod_id)
+
+    if pod is None or pod.status != "active":
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Active pod not found.",
+        )
+
+    # 2. Find the user's membership.
+    membership = (
+        db.query(PodMember)
+        .filter(
+            PodMember.pod_id == pod_id,
+            PodMember.user_id == user.id,
+            PodMember.left_at.is_(None),
+        )
+        .first()
+    )
+
+    if membership is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="You are not an active member of this pod.",
+        )
+
+    # 3. Prevent the owner from leaving without transferring ownership.
+    if membership.role == "owner":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Pod owner cannot leave before transferring ownership.",
+        )
+
+    # 4. Mark the membership as inactive.
+    try:
+        membership.left_at = datetime.now(timezone.utc)
+
+        db.commit()
+
+        return {
+            "message": "You have successfully left the pod.",
+            "pod_id": pod_id,
+        }
+
+    except Exception:
+        db.rollback()
+        raise

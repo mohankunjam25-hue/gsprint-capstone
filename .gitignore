@@ -1,47 +1,19 @@
-# Python
-__pycache__/
-*.py[cod]
-*.pyo
-*.pyd
-
-# Virtual Environment
-.venv/
-venv/
-env/
-
-# Environment Variables
 .env
 .env.*
 !.env.example
 
-# Database
-*.db
+.venv/
+venv/
 
-# Testing
+__pycache__/
+*.py[cod]
 .pytest_cache/
+
 .coverage
 htmlcov/
 
-# Type Checking
-.mypy_cache/
-.pyright/
-
-# Logs
-*.log
-
-# IDEs
 .vscode/
 .idea/
 
-# OS Files
 .DS_Store
 Thumbs.db
-
-# Build
-build/
-dist/
-*.egg-info/
-
-# Temporary files
-*.tmp
-*.bak
