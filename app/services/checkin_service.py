@@ -110,9 +110,12 @@ class CheckinService:
             raise ValueError("Check-in not found.")
 
         now = datetime.now(timezone.utc)
+        created_at = checkin.created_at
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=timezone.utc)
 
         # Check-in can be voided within 30 minutes
-        if now - checkin.created_at > timedelta(minutes=30):
+        if now - created_at > timedelta(minutes=30):
             raise ValueError(
                 "Check-in can only be voided within 30 minutes."
             )
