@@ -11,6 +11,7 @@ from sqlalchemy import (
     ForeignKey,
     func,
 )
+from sqlalchemy.orm import relationship
 
 from app.database import Base
 
@@ -31,7 +32,6 @@ class Pod(Base):
     id = Column(Integer, primary_key=True, index=True)
 
     name = Column(String(100), nullable=False)
-
     description = Column(Text, nullable=True)
 
     invite_code = Column(
@@ -64,4 +64,18 @@ class Pod(Base):
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False,
+    )
+
+    # Relationships
+    creator = relationship(
+        "User",
+        back_populates="created_pods",
+        foreign_keys=[created_by],
+    )
+
+    campus = relationship("Campus", back_populates="pods")
+
+    members = relationship(
+        "PodMember",
+        back_populates="pod",
     )
