@@ -1,0 +1,48 @@
+from fastapi import APIRouter, Depends, status
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.dependencies.auth import get_current_user
+from app.models.user import User
+from app.schemas.pod import PodCreate, PodJoin, PodResponse
+from app.services import pod_service
+
+
+router = APIRouter(
+    prefix="/pods",
+    tags=["Study Pods"],
+)
+
+
+@router.post(
+    "/",
+    response_model=PodResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_pod(
+    pod_data: PodCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return pod_service.create_pod(db=db, creator=current_user, pod_data=pod_data)
+
+
+@router.post(
+    "/join",
+    response_model=PodResponse,
+)
+def join_pod(
+    join_data: PodJoin,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return pod_service.join_pod(db=db, user=current_user, join_data=join_data)
+
+
+@router.post("/{pod_id}/leave")
+def leave_pod(
+    pod_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return pod_service.leave_pod(db=db, user=current_user, pod_id=pod_id)
