@@ -179,7 +179,7 @@ def join_pod(db: Session, user: User, join_data: PodJoin) -> Pod:
 
 
 
-    def leave_pod(db: Session, user: User, pod_id: int) -> dict:
+def leave_pod(db: Session, user: User, pod_id: int) -> dict:
     """Allow an active member to leave a study pod."""
 
     # 1. Find the pod.
