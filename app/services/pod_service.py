@@ -229,3 +229,56 @@ def leave_pod(db: Session, user: User, pod_id: int) -> dict:
     except Exception:
         db.rollback()
         raise
+
+
+def list_user_pods(db: Session, user: User) -> list[dict]:
+    """Return active study pods the user currently belongs to, including member details."""
+    memberships = (
+        db.query(PodMember)
+        .join(Pod, PodMember.pod_id == Pod.id)
+        .filter(
+            PodMember.user_id == user.id,
+            PodMember.left_at.is_(None),
+            Pod.status == "active",
+        )
+        .all()
+    )
+
+    pods_out = []
+    for my_membership in memberships:
+        pod = my_membership.pod
+        active_members = (
+            db.query(PodMember)
+            .filter(
+                PodMember.pod_id == pod.id,
+                PodMember.left_at.is_(None),
+            )
+            .all()
+        )
+        campus = db.get(Campus, pod.campus_id)
+        pods_out.append(
+            {
+                "id": pod.id,
+                "name": pod.name,
+                "description": pod.description,
+                "invite_code": pod.invite_code,
+                "created_by": pod.created_by,
+                "campus_id": pod.campus_id,
+                "campus_name": campus.name if campus else None,
+                "status": pod.status,
+                "created_at": pod.created_at,
+                "my_role": my_membership.role,
+                "member_count": len(active_members),
+                "members": [
+                    {
+                        "user_id": m.user_id,
+                        "name": m.user.name if m.user else f"User #{m.user_id}",
+                        "role": m.role,
+                        "joined_at": m.joined_at,
+                    }
+                    for m in active_members
+                ],
+            }
+        )
+
+    return pods_out

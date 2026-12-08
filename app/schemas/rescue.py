@@ -29,3 +29,9 @@ class RescueResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class RescueDetailResponse(RescueResponse):
+    requester_name: str
+    helper_name: Optional[str] = None
+    subject_name: str

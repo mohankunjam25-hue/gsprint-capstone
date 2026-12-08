@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dependencies.auth import get_current_user
 from app.models.user import User
-from app.schemas.pod import PodCreate, PodJoin, PodResponse
+from app.schemas.pod import PodCreate, PodDetailResponse, PodJoin, PodResponse
 from app.services import pod_service
 
 
@@ -12,6 +12,17 @@ router = APIRouter(
     prefix="/pods",
     tags=["Study Pods"],
 )
+
+
+@router.get(
+    "/",
+    response_model=list[PodDetailResponse],
+)
+def get_my_pods(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return pod_service.list_user_pods(db=db, user=current_user)
 
 
 @router.post(

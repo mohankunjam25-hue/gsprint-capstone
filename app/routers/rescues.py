@@ -2,21 +2,92 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.rescue import Rescue
-from app.models.user import User
+from app.dependencies.auth import get_current_user
 from app.models.pod_member import PodMember
-from app.schemas.rescue import ( RescueCreate,RescueResponse, RescueComplete)
-from app.dependencies.auth import get_current_user
+from app.models.rescue import Rescue
+from app.models.subject import Subject
+from app.models.user import User
+from app.schemas.rescue import (
+    RescueComplete,
+    RescueCreate,
+    RescueDetailResponse,
+    RescueResponse,
+)
 from app.services.rescue_service import check_linear_pace
-from app.schemas.rescue import RescueCreate, RescueResponse
-from app.dependencies.auth import get_current_user
 
 
 router = APIRouter(tags=["Rescues"])
+
+
+@router.get(
+    "/pods/{pod_id}/rescues",
+    response_model=list[RescueDetailResponse],
+)
+def list_pod_rescues(
+    pod_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    membership = (
+        db.query(PodMember)
+        .filter(
+            PodMember.pod_id == pod_id,
+            PodMember.user_id == current_user.id,
+            PodMember.left_at.is_(None),
+        )
+        .first()
+    )
+    if not membership:
+        raise HTTPException(
+            status_code=403,
+            detail="You must be an active member of this pod to view its rescues",
+        )
+
+    rescues = (
+        db.query(Rescue)
+        .filter(Rescue.pod_id == pod_id)
+        .order_by(Rescue.created_at.desc())
+        .all()
+    )
+    if not rescues:
+        return []
+
+    user_ids = {r.requester_id for r in rescues} | {
+        r.helper_id for r in rescues if r.helper_id is not None
+    }
+    subject_ids = {r.subject_id for r in rescues}
+
+    user_map = {
+        u.id: u.name for u in db.query(User).filter(User.id.in_(user_ids)).all()
+    }
+    subject_map = {
+        s.id: s.name
+        for s in db.query(Subject).filter(Subject.id.in_(subject_ids)).all()
+    }
+
+    return [
+        {
+            "id": r.id,
+            "pod_id": r.pod_id,
+            "requester_id": r.requester_id,
+            "requester_name": user_map.get(r.requester_id, f"User #{r.requester_id}"),
+            "helper_id": r.helper_id,
+            "helper_name": user_map.get(r.helper_id) if r.helper_id else None,
+            "subject_id": r.subject_id,
+            "subject_name": subject_map.get(r.subject_id, f"Subject #{r.subject_id}"),
+            "topic_note": r.topic_note,
+            "week_key": r.week_key,
+            "status": r.status,
+            "completed_at": r.completed_at,
+            "duration_minutes": getattr(r, "duration_minutes", None),
+            "created_at": r.created_at,
+        }
+        for r in rescues
+    ]
 
 
 @router.post(
