@@ -135,3 +135,100 @@ class CheckinService:
         db.refresh(checkin)
 
         return checkin
+
+    @staticmethod
+    def list_checkins(
+        db: Session,
+        user_id: int,
+        scope: str = "all",
+    ) -> list[dict]:
+        from app.models.checkin_reaction import CheckinReaction
+        from app.models.pod import Pod
+        from app.models.pod_member import PodMember
+        from app.models.user import User
+
+        target_user_ids = {user_id}
+
+        if scope in ("all", "podmates"):
+            my_pod_ids = [
+                row[0]
+                for row in db.query(PodMember.pod_id)
+                .join(Pod, PodMember.pod_id == Pod.id)
+                .filter(
+                    PodMember.user_id == user_id,
+                    PodMember.left_at.is_(None),
+                    Pod.status == "active",
+                )
+                .all()
+            ]
+            if my_pod_ids:
+                podmate_ids = [
+                    row[0]
+                    for row in db.query(PodMember.user_id)
+                    .filter(
+                        PodMember.pod_id.in_(my_pod_ids),
+                        PodMember.left_at.is_(None),
+                    )
+                    .all()
+                ]
+                if scope == "podmates":
+                    target_user_ids = set(podmate_ids) - {user_id}
+                else:
+                    target_user_ids.update(podmate_ids)
+            elif scope == "podmates":
+                target_user_ids = set()
+
+        if not target_user_ids:
+            return []
+
+        checkins = (
+            db.query(Checkin)
+            .filter(Checkin.user_id.in_(target_user_ids))
+            .order_by(Checkin.started_at.desc())
+            .limit(100)
+            .all()
+        )
+
+        if not checkins:
+            return []
+
+        checkin_ids = [c.id for c in checkins]
+        user_ids = list({c.user_id for c in checkins})
+
+        users = db.query(User).filter(User.id.in_(user_ids)).all()
+        user_map = {u.id: u.name for u in users}
+
+        reactions = (
+            db.query(CheckinReaction)
+            .filter(CheckinReaction.checkin_id.in_(checkin_ids))
+            .all()
+        )
+
+        reaction_counts: dict[int, dict[str, int]] = {
+            cid: {"clap": 0, "fire": 0, "muscle": 0, "star": 0}
+            for cid in checkin_ids
+        }
+        my_reactions: dict[int, str] = {}
+
+        for r in reactions:
+            if r.reaction in reaction_counts[r.checkin_id]:
+                reaction_counts[r.checkin_id][r.reaction] += 1
+            if r.user_id == user_id:
+                my_reactions[r.checkin_id] = r.reaction
+
+        return [
+            {
+                "id": c.id,
+                "user_id": c.user_id,
+                "user_name": user_map.get(c.user_id, f"User #{c.user_id}"),
+                "started_at": c.started_at,
+                "ended_at": c.ended_at,
+                "duration_minutes": c.duration_minutes,
+                "topic_note": c.topic_note,
+                "created_at": c.created_at,
+                "voided_at": c.voided_at,
+                "reactions": reaction_counts[c.id],
+                "my_reaction": my_reactions.get(c.id),
+            }
+            for c in checkins
+        ]

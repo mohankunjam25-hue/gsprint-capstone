@@ -26,3 +26,17 @@ class PodResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 class PodJoin(BaseModel):
     invite_code: str = Field(min_length=8, max_length=8)
+
+
+class PodMemberSummary(BaseModel):
+    user_id: int
+    name: str
+    role: str
+    joined_at: datetime
+
+
+class PodDetailResponse(PodResponse):
+    campus_name: str | None = None
+    my_role: str
+    member_count: int
+    members: list[PodMemberSummary] = []
