@@ -1,6 +1,9 @@
+
 from fastapi import FastAPI
 
 from app.database import Base, engine
+
+# Models
 from app.models.campus import Campus
 from app.models.checkin import Checkin
 from app.models.pod import Pod
@@ -9,7 +12,9 @@ from app.models.rescue import Rescue
 from app.models.subject import Subject
 from app.models.checkin_reaction import CheckinReaction
 from app.models.user import User
+from app.models.checkin_reaction import CheckinReaction
 
+# Routers
 from app.routers.auth import router as auth_router
 from app.routers.campuses import router as campuses_router
 from app.routers.checkins import router as checkins_router
@@ -33,6 +38,8 @@ app.include_router(pods_router)
 app.include_router(rescues_router)
 app.include_router(reactions_router)
 app.include_router(checkins_router)
+app.include_router(rescues_router)
+app.include_router(reactions_router)
 
 
 @app.get("/")

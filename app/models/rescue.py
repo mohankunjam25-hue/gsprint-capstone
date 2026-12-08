@@ -32,6 +32,8 @@ class Rescue(Base):
 
     completed_at = Column( DateTime(timezone=True), nullable=True )
 
+    duration_minutes = Column(Integer, nullable=True)
+
     created_at = Column( DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False )
 
     __table_args__ = (

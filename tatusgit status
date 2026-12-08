@@ -1,0 +1,8 @@
+[33m2ffa8b6[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mrescue-endpoint[m[33m, [m[1;31morigin/rescue-endpoint[m[33m)[m Add check-in reactions API
+[33ma9b85a2[m[33m ([m[1;31morigin/develop[m[33m, [m[1;32mdevelop[m[33m)[m Merge branch 'main' into develop
+[33ma423088[m Merge pull request #6 from mohankunjam25-hue/feature/auth-management
+[33m59660bd[m Merge develop into feature/auth-management
+[33mb4fe6cd[m Implement authentication and management APIs
+[33m2b2cd92[m Merge pull request #4 from mohankunjam25-hue/feature/rescue-moderation
+[33m03ac1fc[m[33m ([m[1;31morigin/feature/rescue-moderation[m[33m, [m[1;32mfeature/rescue-moderation[m[33m)[m Add rescue model
+[33md81c01d[m[33m ([m[1;32mmain[m[33m)[m Merge pull request #2 from mohankunjam25-hue/develop
