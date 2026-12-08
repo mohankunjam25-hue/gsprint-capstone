@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.models.checkin import Checkin
 from app.schemas.checkin import CheckinCreate
+from app.services.anomaly_service import detect_checkin_anomalies
 
 
 class CheckinService:
@@ -85,7 +86,14 @@ class CheckinService:
             topic_note=topic_note,
         )
 
+        # Save check-in before anomaly detection
         db.add(checkin)
+        db.flush()
+
+        # Detect anomalies for this check-in
+        detect_checkin_anomalies(db, checkin)
+
+        # Save check-in and anomaly flags together
         db.commit()
         db.refresh(checkin)
 
@@ -111,6 +119,7 @@ class CheckinService:
 
         now = datetime.now(timezone.utc)
         created_at = checkin.created_at
+
         if created_at.tzinfo is None:
             created_at = created_at.replace(tzinfo=timezone.utc)
 
