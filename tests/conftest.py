@@ -33,6 +33,8 @@ def client(tmp_path):
     )
 
     Base.metadata.create_all(bind=test_engine)
+    
+    app.state.testing_session_local = TestingSessionLocal
 
     def override_get_db():
         db = TestingSessionLocal()
