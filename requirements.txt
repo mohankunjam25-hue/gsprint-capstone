@@ -5,6 +5,7 @@ pydantic
 pydantic-settings
 python-dotenv
 pyjwt
+bcrypt
 pwdlib[argon2]
 python-multipart
 alembic

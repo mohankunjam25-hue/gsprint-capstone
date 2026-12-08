@@ -7,6 +7,13 @@ class RescueCreate(BaseModel):
     subject_id: int
     topic_note: str = Field(min_length=10, max_length=500)
 
+class RescueComplete(BaseModel):
+    duration_minutes: int = Field(
+        ge=30,
+        le=180,
+        description="Rescue session duration in minutes"
+    )
+
 
 class RescueResponse(BaseModel):
     id: int
@@ -18,6 +25,7 @@ class RescueResponse(BaseModel):
     week_key: str
     status: str
     completed_at: Optional[datetime] = None
+    duration_minutes: Optional[int] = None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

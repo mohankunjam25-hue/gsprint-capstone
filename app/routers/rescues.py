@@ -8,8 +8,10 @@ from sqlalchemy.exc import IntegrityError
 from app.database import get_db
 from app.models.rescue import Rescue
 from app.models.user import User
-from app.schemas.rescue import RescueCreate, RescueResponse
+from app.models.pod_member import PodMember
+from app.schemas.rescue import ( RescueCreate,RescueResponse, RescueComplete)
 from app.dependencies.auth import get_current_user
+from app.services.rescue_service import check_linear_pace
 
 
 router = APIRouter(tags=["Rescues"])
@@ -26,7 +28,8 @@ def create_rescue(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-
+    
+    check_pod_membership(db, pod_id, current_user.id)
     now = datetime.now(ZoneInfo("Asia/Kolkata"))
 
     if now.weekday() < 2 or (
@@ -36,6 +39,22 @@ def create_rescue(
             status_code=400,
             detail="Rescue requests are allowed after Wednesday 12 PM IST"
         )
+
+    pace = check_linear_pace(
+    db=db,
+    user_id=current_user.id,
+    now=now
+)
+
+    if not pace["is_behind"]:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "message": "You are not behind your linear pace",
+                "actual_minutes": pace["actual_minutes"],
+                "expected_minutes": pace["expected_minutes"],
+        },
+    )
 
     week_key = now.strftime("%GW%V")
 
@@ -82,18 +101,26 @@ def create_rescue(
 )
 def complete_rescue(
     rescue_id: int,
+    complete_data: RescueComplete,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    rescue = db.query(Rescue).filter(
-        Rescue.id == rescue_id
-    ).first()
+    rescue = (
+    db.query(Rescue)
+    .filter(Rescue.id == rescue_id)
+    .with_for_update()
+    .first()
+)
 
     if not rescue:
         raise HTTPException(
             status_code=404,
             detail="Rescue request not found"
         )
+
+    check_pod_membership(db, rescue.pod_id, current_user.id)
+
+    check_pod_membership(db, rescue.pod_id, rescue.requester_id)
 
     if rescue.status != "open":
         raise HTTPException(
@@ -111,7 +138,26 @@ def complete_rescue(
     rescue.status = "completed"
     rescue.completed_at = datetime.now(ZoneInfo("Asia/Kolkata"))
 
+    rescue.duration_minutes = complete_data.duration_minutes
+
+
     db.commit()
     db.refresh(rescue)
 
     return rescue
+
+
+def check_pod_membership(db, pod_id, user_id):
+    membership = db.query(PodMember).filter(
+        PodMember.pod_id == pod_id,
+        PodMember.user_id == user_id,
+        PodMember.left_at.is_(None)
+    ).first()
+
+    if not membership:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not an active member of this pod"
+        )
+
+    return membership
