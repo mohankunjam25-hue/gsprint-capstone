@@ -18,6 +18,7 @@ from app.models.pod_member import PodMember  # noqa: F401
 from app.models.pod_message import PodMessage  # noqa: F401
 from app.models.rescue import Rescue  # noqa: F401
 from app.models.rescue_credit import RescueCredit  # noqa: F401
+from app.models.streak import PodStreak, PodStreakEvaluation  # noqa: F401
 from app.models.subject import Subject  # noqa: F401
 from app.models.user import User  # noqa: F401
 
