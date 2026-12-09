@@ -1,3 +1,4 @@
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -24,10 +25,9 @@ from app.routers.pods import router as pods_router
 from app.routers.subjects import router as subjects_router
 from app.routers.rescues import router as rescues_router
 from app.routers.reactions import router as reactions_router
-from app.routers.rescues import router as rescues_router
-from app.routers.subjects import router as subjects_router
 from app.routers.moderation import router as moderation_router
 from app.routers.cheer_nudges import router as cheer_nudges_router
+from app.routers.meetings import router as meetings_router
 
 Base.metadata.create_all(bind=engine)
 
@@ -51,6 +51,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Register routers
 app.include_router(auth_router)
 app.include_router(campuses_router)
 app.include_router(subjects_router)
