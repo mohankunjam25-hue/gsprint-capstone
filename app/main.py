@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from app.database import Base, engine
 from app.models.campus import Campus
 from app.models.checkin import Checkin
+from app.models.pledge import WeeklyPledge
 from app.models.pod import Pod
 from app.models.pod_member import PodMember
 from app.models.rescue import Rescue
@@ -13,6 +14,8 @@ from app.models.user import User
 from app.routers.auth import router as auth_router
 from app.routers.campuses import router as campuses_router
 from app.routers.checkins import router as checkins_router
+from app.routers.pledges import router as pledges_router
+from app.routers.pods import router as pods_router
 from app.routers.subjects import router as subjects_router
 from app.routers.rescues import router as rescues_router
 from app.routers.reactions import router as reactions_router
@@ -28,6 +31,8 @@ app = FastAPI(
 app.include_router(auth_router)
 app.include_router(campuses_router)
 app.include_router(subjects_router)
+app.include_router(pods_router)
+app.include_router(pledges_router)
 app.include_router(rescues_router)
 app.include_router(reactions_router)
 app.include_router(checkins_router)

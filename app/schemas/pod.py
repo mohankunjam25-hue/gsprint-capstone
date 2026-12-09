@@ -24,5 +24,25 @@ class PodResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
 class PodJoin(BaseModel):
     invite_code: str = Field(min_length=8, max_length=8)
+
+
+class PodMemberResponse(BaseModel):
+    user_id: int
+    role: str
+    joined_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PodDetailResponse(PodResponse):
+    active_member_count: int
+    is_capacity_valid: bool
+    members: list[PodMemberResponse]
+
+
+class PodOwnershipTransfer(BaseModel):
+    new_owner_id: int
