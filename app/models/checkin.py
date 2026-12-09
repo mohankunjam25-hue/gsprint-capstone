@@ -27,6 +27,23 @@ class Checkin(Base):
         index=True,
     )
 
+    pod_id: Mapped[int | None] = mapped_column(
+        ForeignKey("pods.id"),
+        nullable=True,
+        index=True,
+    )
+
+    subject_id: Mapped[int | None] = mapped_column(
+        ForeignKey("subjects.id"),
+        nullable=True,
+        index=True,
+    )
+
+    rescue_id: Mapped[int | None] = mapped_column(
+        ForeignKey("rescues.id"),
+        nullable=True,
+    )
+
     started_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

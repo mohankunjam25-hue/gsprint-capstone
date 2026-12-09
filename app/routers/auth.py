@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.models.campus import Campus
 from app.models.user import User
 
 from app.schemas.auth import (
@@ -37,21 +38,31 @@ def register_user(
     user_data: UserRegister,
     db: Session = Depends(get_db)
 ):
+    normalized_email = user_data.email.strip().lower()
     existing_user = db.query(User).filter(
-        User.email == user_data.email
+        User.email == normalized_email
     ).first()
 
     if existing_user:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_409_CONFLICT,
             detail="Email already registered"
         )
 
+    if user_data.campus_id is not None:
+        campus = db.get(Campus, user_data.campus_id)
+        if campus is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Campus not found"
+            )
+
     new_user = User(
         name=user_data.name,
-        email=user_data.email,
+        email=normalized_email,
         password_hash=hash_password(user_data.password),
-        role="student"
+        role="student",
+        campus_id=user_data.campus_id,
     )
 
     db.add(new_user)
@@ -64,7 +75,8 @@ def register_user(
             "id": new_user.id,
             "name": new_user.name,
             "email": new_user.email,
-            "role": new_user.role
+            "role": new_user.role,
+            "campus_id": new_user.campus_id,
         }
     }
 
@@ -75,8 +87,9 @@ def login_user(
     user_data: UserLogin,
     db: Session = Depends(get_db)
 ):
+    normalized_email = user_data.email.strip().lower()
     user = db.query(User).filter(
-        User.email == user_data.email
+        User.email == normalized_email
     ).first()
 
     if not user or not verify_password(
@@ -89,7 +102,11 @@ def login_user(
             headers={"WWW-Authenticate": "Bearer"}
         )
 
-    access_token = create_access_token(user.id)
+    access_token = create_access_token(
+        user.id,
+        role=user.role,
+        campus_id=user.campus_id,
+    )
 
     return {
         "access_token": access_token,

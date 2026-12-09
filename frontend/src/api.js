@@ -85,6 +85,7 @@ export const api = {
   updateMe: (payload) => request("/auth/me", { method: "PUT", body: payload }),
 
   // Campuses
+  getPublicCampuses: () => request("/campuses/", { auth: false }),
   getCampuses: () => request("/campuses/"),
   createCampus: (payload) =>
     request("/campuses/", { method: "POST", body: payload }),
@@ -123,12 +124,49 @@ export const api = {
       body: { reaction },
     }),
 
+  // Weekly Pledges
+  getPodPledges: (podId) => request(`/pods/${podId}/pledges/`),
+  getMyPledge: (podId) => request(`/pods/${podId}/pledges/me`),
+  createPledge: (podId, payload) =>
+    request(`/pods/${podId}/pledges/`, { method: "POST", body: payload }),
+  updateMyPledge: (podId, payload) =>
+    request(`/pods/${podId}/pledges/me`, { method: "PUT", body: payload }),
+
   // Rescues
   getPodRescues: (podId) => request(`/pods/${podId}/rescues`),
   createRescue: (podId, payload) =>
     request(`/pods/${podId}/rescues`, { method: "POST", body: payload }),
-  completeRescue: (rescueId) =>
-    request(`/rescues/${rescueId}/complete`, { method: "POST" }),
+  completeRescue: (rescueId, duration_minutes = 60) =>
+    request(`/rescues/${rescueId}/complete`, {
+      method: "POST",
+      body: { duration_minutes },
+    }),
+
+  // Moderation, Leaderboards & Weekly Digest
+  getModerationFlags: () => request("/moderation/flags"),
+  resolveModerationFlag: (flagId, resolution, note = null) =>
+    request(`/moderation/flags/${flagId}`, {
+      method: "PATCH",
+      body: { resolution, note },
+    }),
+  getPodLeaderboard: (limit = 20, offset = 0) =>
+    request(`/leaderboard/pods?limit=${limit}&offset=${offset}`),
+  getHelperLeaderboard: ({ weekKey, campusId, subjectId, limit = 20, offset = 0 } = {}) => {
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (weekKey) params.set("week_key", weekKey);
+    if (campusId) params.set("campus_id", String(campusId));
+    if (subjectId) params.set("subject_id", String(subjectId));
+    return request(`/leaderboard/helpers?${params.toString()}`);
+  },
+  getWeeklyDigest: ({ weekKey, campusId } = {}) => {
+    const params = new URLSearchParams();
+    if (weekKey) params.set("week_key", weekKey);
+    if (campusId) params.set("campus_id", String(campusId));
+    const qs = params.toString();
+    return request(`/digest/${qs ? `?${qs}` : ""}`);
+  },
+  generateWeeklyDigest: (payload = {}) =>
+    request("/digest/generate", { method: "POST", body: payload }),
 
   // Google Meet Study Rooms, Invites & Chat
   searchUsersByEmail: (query = "") =>

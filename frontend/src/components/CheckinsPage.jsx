@@ -19,6 +19,8 @@ function toLocalInputValue(date) {
 export default function CheckinsPage({
   user,
   checkins,
+  pods = [],
+  subjects = [],
   scope,
   onScopeChange,
   onRefresh,
@@ -28,10 +30,14 @@ export default function CheckinsPage({
     toLocalInputValue(new Date(Date.now() - 60 * 60 * 1000))
   );
   const [endedAt, setEndedAt] = useState(() => toLocalInputValue(new Date()));
+  const [podId, setPodId] = useState("");
+  const [subjectId, setSubjectId] = useState("");
   const [topicNote, setTopicNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState("");
+
+  const activeSubjects = subjects.filter((s) => s.is_active !== false);
 
   const durationMinutes = useMemo(() => {
     if (!startedAt || !endedAt) return 0;
@@ -56,6 +62,8 @@ export default function CheckinsPage({
         started_at: new Date(startedAt).toISOString(),
         ended_at: new Date(endedAt).toISOString(),
         topic_note: topicNote.trim(),
+        pod_id: podId ? Number(podId) : null,
+        subject_id: subjectId ? Number(subjectId) : null,
       });
       setTopicNote("");
       notify("Study check-in logged!", "success");
@@ -255,6 +263,44 @@ export default function CheckinsPage({
         )}
 
         <form className="form-stack" onSubmit={handleCreate}>
+          {activeSubjects.length > 0 && (
+            <div className="field">
+              <label htmlFor="ci-subject">Subject (optional)</label>
+              <select
+                id="ci-subject"
+                className="select"
+                value={subjectId}
+                onChange={(e) => setSubjectId(e.target.value)}
+              >
+                <option value="">General study</option>
+                {activeSubjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {pods.length > 0 && (
+            <div className="field">
+              <label htmlFor="ci-pod">Study Pod (optional)</label>
+              <select
+                id="ci-pod"
+                className="select"
+                value={podId}
+                onChange={(e) => setPodId(e.target.value)}
+              >
+                <option value="">All active pods</option>
+                {pods.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="field">
             <label htmlFor="ci-start">Started At</label>
             <input

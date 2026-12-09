@@ -148,11 +148,12 @@ def create_rescue(
         db,
         current_user.id,
         now,
+        pod_id=pod_id,
     )
 
     if not pace["is_behind"]:
         raise HTTPException(
-            status_code=400,
+            status_code=409,
             detail="You are not behind the weekly learning pace",
         )
 
