@@ -1,9 +1,9 @@
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.schemas.checkin import CheckinCreate, CheckinResponse
+from app.schemas.checkin import CheckinCreate, CheckinFeedItem, CheckinResponse
 from app.services.checkin_service import CheckinService
 
 # अपनी shared authentication dependency के अनुसार import path adjust करें
@@ -14,6 +14,22 @@ router = APIRouter(
     prefix="/checkins",
     tags=["Check-ins"],
 )
+
+
+@router.get(
+    "/",
+    response_model=list[CheckinFeedItem],
+)
+def list_checkins(
+    scope: str = Query(default="all", pattern="^(all|mine|podmates)$"),
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    return CheckinService.list_checkins(
+        db=db,
+        user_id=current_user.id,
+        scope=scope,
+    )
 
 
 @router.post(

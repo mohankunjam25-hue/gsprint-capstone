@@ -34,3 +34,9 @@ class CheckinResponse(BaseModel):
     voided_at: datetime | None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class CheckinFeedItem(CheckinResponse):
+    user_name: str
+    reactions: dict[str, int]
+    my_reaction: str | None = None

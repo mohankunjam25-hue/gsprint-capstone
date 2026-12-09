@@ -1,0 +1,8 @@
+INFO:     Will watch for changes in these directories: ['/home/sama/my projects /Capstone  GroupSprint Project/gsprint-capstone']
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+INFO:     Started reloader process [66172] using WatchFiles
+INFO:     Started server process [66175]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     127.0.0.1:41334 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41334 - "GET /favicon.ico HTTP/1.1" 404 Not Found
