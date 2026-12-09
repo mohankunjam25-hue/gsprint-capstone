@@ -1,13 +1,14 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.database import Base, engine
+from app.database import Base, engine, ensure_schema_columns
 
 # Models
 from app.models.anomaly_flag import AnomalyFlag  # noqa: F401
 from app.models.campus import Campus  # noqa: F401
 from app.models.checkin import Checkin  # noqa: F401
 from app.models.checkin_reaction import CheckinReaction  # noqa: F401
+from app.models.digest import WeeklyDigest  # noqa: F401
 from app.models.general_message import GeneralMessage  # noqa: F401
 from app.models.meeting_invite import MeetingInvite  # noqa: F401
 from app.models.meeting_message import MeetingMessage  # noqa: F401
@@ -28,6 +29,8 @@ from app.routers.auth import router as auth_router
 from app.routers.campuses import router as campuses_router
 from app.routers.checkins import router as checkins_router
 from app.routers.cheer_nudges import router as cheer_nudges_router
+from app.routers.digest import router as digest_router
+from app.routers.leaderboard import router as leaderboard_router
 from app.routers.meetings import router as meetings_router
 from app.routers.moderation import router as moderation_router
 from app.routers.pledges import router as pledges_router
@@ -37,6 +40,7 @@ from app.routers.rescues import router as rescues_router
 from app.routers.subjects import router as subjects_router
 
 Base.metadata.create_all(bind=engine)
+ensure_schema_columns(engine)
 
 app = FastAPI(
     title="GroupSprint API",
@@ -70,6 +74,8 @@ app.include_router(moderation_router)
 app.include_router(cheer_nudges_router)
 app.include_router(meetings_router)
 app.include_router(admin_router)
+app.include_router(leaderboard_router)
+app.include_router(digest_router)
 
 
 @app.get("/")

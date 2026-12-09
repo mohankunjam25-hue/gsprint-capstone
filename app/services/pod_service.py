@@ -34,7 +34,7 @@ def create_pod(db: Session, creator: User, pod_data: PodCreate) -> Pod:
 
     if active_pod_count >= 2:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_409_CONFLICT,
             detail="You can be a member of at most 2 active pods.",
         )
 
@@ -135,7 +135,7 @@ def join_pod(db: Session, user: User, join_data: PodJoin) -> Pod:
 
     if active_member_count >= 6:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_409_CONFLICT,
             detail="This pod already has 6 active members.",
         )
 
@@ -152,7 +152,7 @@ def join_pod(db: Session, user: User, join_data: PodJoin) -> Pod:
 
     if active_pod_count >= 2:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_409_CONFLICT,
             detail="You can be a member of at most 2 active pods.",
         )
 
@@ -261,6 +261,8 @@ def list_user_pods(db: Session, user: User) -> list[dict]:
                 "campus_id": pod.campus_id,
                 "campus_name": campus.name if campus else None,
                 "status": pod.status,
+                "current_streak": getattr(pod, "current_streak", 0),
+                "best_streak": getattr(pod, "best_streak", 0),
                 "created_at": pod.created_at,
                 "my_role": my_membership.role,
                 "member_count": len(active_members),
@@ -320,6 +322,8 @@ def get_pod_detail(db: Session, user: User, pod_id: int) -> dict:
         "created_by": pod.created_by,
         "campus_id": pod.campus_id,
         "status": pod.status,
+        "current_streak": getattr(pod, "current_streak", 0),
+        "best_streak": getattr(pod, "best_streak", 0),
         "created_at": pod.created_at,
         "active_member_count": count,
         "is_capacity_valid": 3 <= count <= 6,

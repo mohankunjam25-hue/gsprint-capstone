@@ -41,7 +41,7 @@ def get_my_weekly_pledge(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Get the current user's weekly pledge for the current week."""
+    """Get the current user's weekly pledge and completion progress."""
     return get_my_pledge(db=db, user=current_user, pod_id=pod_id)
 
 
@@ -52,7 +52,7 @@ def update_my_weekly_pledge(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Update the current user's weekly pledge (blocked after first check-in)."""
+    """Update the current user's weekly pledge (lowering blocked after first check-in)."""
     return update_pledge(
         db=db,
         user=current_user,

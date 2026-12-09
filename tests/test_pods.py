@@ -110,7 +110,7 @@ def test_join_leave_and_capacity_limits(client):
         headers=extra_headers,
         json={"invite_code": invite_code},
     )
-    assert full_resp.status_code == 400
+    assert full_resp.status_code == 409
     assert "6 active members" in full_resp.json()["detail"]
 
     owner_leave = client.post(f"/pods/{pod_id}/leave", headers=owner_headers)
@@ -157,5 +157,5 @@ def test_max_two_active_pods_per_user(client):
         headers=headers,
         json={"name": "Pod 3", "campus_id": campus_id},
     )
-    assert third.status_code == 400
+    assert third.status_code == 409
     assert "at most 2 active pods" in third.json()["detail"]

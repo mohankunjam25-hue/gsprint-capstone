@@ -28,7 +28,7 @@ router = APIRouter(
 def create_campus(
     campus_data: CampusCreate,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role("admin"))
+    current_user=Depends(require_role("admin", "org_admin"))
 ):
     existing_campus = db.query(Campus).filter(
         Campus.name == campus_data.name
@@ -36,7 +36,7 @@ def create_campus(
 
     if existing_campus:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_409_CONFLICT,
             detail="Campus already exists"
         )
 
@@ -87,7 +87,7 @@ def update_campus(
     campus_id: int,
     campus_data: CampusUpdate,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role("admin"))
+    current_user=Depends(require_role("admin", "org_admin"))
 ):
     campus = db.query(Campus).filter(
         Campus.id == campus_id
@@ -116,7 +116,7 @@ def update_campus(
 def delete_campus(
     campus_id: int,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role("admin"))
+    current_user=Depends(require_role("admin", "org_admin"))
 ):
     campus = db.query(Campus).filter(
         Campus.id == campus_id

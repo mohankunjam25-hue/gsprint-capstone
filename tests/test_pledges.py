@@ -120,14 +120,23 @@ def test_create_get_update_and_lock_pledge(client):
     assert get_resp.status_code == 200
     assert get_resp.json()["is_locked"] is True
 
-    # PUT after first check-in -> 400 locked
-    locked_update = client.put(
+    # PUT lowering pledge after first check-in -> 409 conflict (BR-2)
+    lower_update = client.put(
+        f"/pods/{pod_id}/pledges/me",
+        headers=headers,
+        json={"target_minutes": 300},
+    )
+    assert lower_update.status_code == 409
+    assert "lower" in lower_update.json()["detail"].lower()
+
+    # Raising pledge after first check-in is allowed -> 200
+    raise_update = client.put(
         f"/pods/{pod_id}/pledges/me",
         headers=headers,
         json={"target_minutes": 700},
     )
-    assert locked_update.status_code == 400
-    assert "locked" in locked_update.json()["detail"].lower()
+    assert raise_update.status_code == 200
+    assert raise_update.json()["target_minutes"] == 700
 
 
 def test_non_member_cannot_create_pledge(client):
@@ -141,3 +150,59 @@ def test_non_member_cannot_create_pledge(client):
         json={"target_minutes": 300},
     )
     assert resp.status_code == 403
+
+
+def test_thursday_prorating_sessions_and_minutes():
+    from app.services.pledge_service import calculate_prorated_targets
+
+    ist = ZoneInfo("Asia/Kolkata")
+    thursday = datetime(2026, 12, 10, 14, 0, tzinfo=ist)  # 4 remaining days (Thu-Sun)
+    eff_sessions, eff_minutes, is_prorated = calculate_prorated_targets(5, 350, thursday)
+
+    assert is_prorated is True
+    assert eff_sessions == 3  # ceil(5 * 4 / 7) = 3
+    assert eff_minutes == 200  # ceil(350 * 4 / 7) = 200
+
+
+def test_pledge_bounds_and_met_pledge_status(client):
+    headers = _register_and_login(client, "Meena", "meena_pledge@example.com")
+    pod_id = _create_campus_and_pod(client, headers)
+
+    # Out-of-bounds sessions & minutes -> 422 (BR-2)
+    bad_resp = client.post(
+        f"/pods/{pod_id}/pledges/",
+        headers=headers,
+        json={"target_sessions": 2, "target_minutes": 100},
+    )
+    assert bad_resp.status_code == 422
+
+    # Valid minimum pledge: 3 sessions, 120 minutes
+    create_resp = client.post(
+        f"/pods/{pod_id}/pledges/",
+        headers=headers,
+        json={"target_sessions": 3, "target_minutes": 120},
+    )
+    assert create_resp.status_code == 201
+
+    now_utc = datetime.now(timezone.utc)
+    for idx in range(3):
+        start = now_utc - timedelta(hours=(idx + 1) * 2)
+        end = start + timedelta(minutes=45)
+        chk = client.post(
+            "/checkins/",
+            headers=headers,
+            json={
+                "pod_id": pod_id,
+                "started_at": start.isoformat(),
+                "ended_at": end.isoformat(),
+                "topic_note": f"Focused DSA problem solving session {idx + 1}",
+            },
+        )
+        assert chk.status_code == 201
+
+    me_pledge = client.get(f"/pods/{pod_id}/pledges/me", headers=headers)
+    assert me_pledge.status_code == 200
+    body = me_pledge.json()
+    assert body["logged_sessions"] >= 3
+    assert body["logged_minutes"] >= 135
+    assert body["met_pledge"] is True

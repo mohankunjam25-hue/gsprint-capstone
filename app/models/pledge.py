@@ -44,6 +44,8 @@ class WeeklyPledge(Base):
 
     week_key = Column(String(10), nullable=False, index=True)
 
+    target_sessions = Column(Integer, nullable=False, default=5)
+    effective_target_sessions = Column(Integer, nullable=False, default=5)
     target_minutes = Column(Integer, nullable=False)
     effective_target_minutes = Column(Integer, nullable=False)
 

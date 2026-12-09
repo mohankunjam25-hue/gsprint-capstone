@@ -60,6 +60,9 @@ class Pod(Base):
         default="active",
     )
 
+    current_streak = Column(Integer, nullable=False, default=0)
+    best_streak = Column(Integer, nullable=False, default=0)
+
     created_at = Column(
         DateTime(timezone=True),
         server_default=func.now(),

@@ -1,12 +1,21 @@
+from datetime import datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
-from datetime import datetime, timedelta, timezone
-
-from sqlalchemy import func, select
+from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.models.checkin import Checkin
+from app.models.subject import Subject
 from app.schemas.checkin import CheckinCreate
 from app.services.anomaly_service import detect_checkin_anomalies
+
+IST = ZoneInfo("Asia/Kolkata")
+
+
+def _to_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
 
 
 class CheckinService:
@@ -17,83 +26,103 @@ class CheckinService:
         user_id: int,
         checkin_data: CheckinCreate,
     ) -> Checkin:
-
-        started_at = checkin_data.started_at
-        ended_at = checkin_data.ended_at
+        started_at = _to_utc(checkin_data.started_at)
+        ended_at = _to_utc(checkin_data.ended_at)
         topic_note = checkin_data.topic_note
 
         now = datetime.now(timezone.utc)
 
-        # Validate session time
+        # BR-4: Validate subject_id if provided
+        if checkin_data.subject_id is not None:
+            subject = db.get(Subject, checkin_data.subject_id)
+            if subject is None or not getattr(subject, "is_active", True):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Subject not found or inactive.",
+                )
+
+        # BR-4 & BR-5: Validate session times and duration bounds (422)
         if ended_at <= started_at:
-            raise ValueError("End time must be after start time.")
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="End time must be after start time.",
+            )
 
         if started_at > now or ended_at > now:
-            raise ValueError("Future check-ins are not allowed.")
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Future check-ins are not allowed.",
+            )
 
-        # Maximum backdate: 24 hours
         if started_at < now - timedelta(hours=24):
-            raise ValueError("Check-in cannot be older than 24 hours.")
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Check-in cannot be older than 24 hours.",
+            )
 
-        # Duration must be between 15 and 240 minutes
-        duration_minutes = int(
-            (ended_at - started_at).total_seconds() / 60
-        )
+        duration_minutes = int((ended_at - started_at).total_seconds() / 60)
 
         if not 15 <= duration_minutes <= 240:
-            raise ValueError(
-                "Session duration must be between 15 and 240 minutes."
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Session duration must be between 15 and 240 minutes.",
             )
 
-        # Check overlapping sessions for the same user
-        overlapping_checkin = db.scalar(
-            select(Checkin).where(
+        # Fetch active check-ins for the user for overlap (BR-6) and IST daily cap (BR-7)
+        active_checkins = (
+            db.query(Checkin)
+            .filter(
                 Checkin.user_id == user_id,
                 Checkin.voided_at.is_(None),
-                Checkin.started_at < ended_at,
-                Checkin.ended_at > started_at,
             )
+            .all()
         )
 
-        if overlapping_checkin:
-            raise ValueError("This session overlaps with another check-in.")
+        # BR-6: Check overlapping sessions -> 409
+        for existing in active_checkins:
+            existing_start = _to_utc(existing.started_at)
+            existing_end = _to_utc(existing.ended_at)
+            if existing_start < ended_at and existing_end > started_at:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="This session overlaps with another check-in.",
+                )
 
-        # Daily limit: 600 minutes
-        day_start = started_at.replace(
-            hour=0, minute=0, second=0, microsecond=0
-        )
-        day_end = day_start + timedelta(days=1)
+        # BR-7: Daily limit 600 minutes per IST calendar day -> 429
+        started_ist = started_at.astimezone(IST)
+        day_start_ist = datetime.combine(started_ist.date(), time.min, tzinfo=IST)
+        day_end_ist = day_start_ist + timedelta(days=1)
+        day_start_utc = day_start_ist.astimezone(timezone.utc)
+        day_end_utc = day_end_ist.astimezone(timezone.utc)
 
-        daily_minutes = db.scalar(
-            select(func.coalesce(func.sum(Checkin.duration_minutes), 0))
-            .where(
-                Checkin.user_id == user_id,
-                Checkin.voided_at.is_(None),
-                Checkin.started_at >= day_start,
-                Checkin.started_at < day_end,
-            )
+        daily_minutes = sum(
+            existing.duration_minutes
+            for existing in active_checkins
+            if day_start_utc <= _to_utc(existing.started_at) < day_end_utc
         )
 
         if daily_minutes + duration_minutes > 600:
-            raise ValueError("Daily check-in limit is 600 minutes.")
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Daily check-in limit is 600 minutes.",
+            )
 
-        # Create database record
         checkin = Checkin(
             user_id=user_id,
+            pod_id=checkin_data.pod_id,
+            subject_id=checkin_data.subject_id,
             started_at=started_at,
             ended_at=ended_at,
             duration_minutes=duration_minutes,
             topic_note=topic_note,
         )
 
-        # Save check-in before anomaly detection
         db.add(checkin)
         db.flush()
 
-        # Detect anomalies for this check-in
+        # BR-13: Detect anomalies
         detect_checkin_anomalies(db, checkin)
 
-        # Save check-in and anomaly flags together
         db.commit()
         db.refresh(checkin)
 
@@ -105,28 +134,35 @@ class CheckinService:
         user_id: int,
         checkin_id: int,
     ) -> Checkin:
-
-        checkin = db.scalar(
-            select(Checkin).where(
-                Checkin.id == checkin_id,
-                Checkin.user_id == user_id,
-                Checkin.voided_at.is_(None),
-            )
-        )
+        checkin = db.get(Checkin, checkin_id)
 
         if not checkin:
-            raise ValueError("Check-in not found.")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Check-in not found.",
+            )
+
+        # BR-8: Only the author can void -> 403
+        if checkin.user_id != user_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You can only void your own check-ins.",
+            )
+
+        if checkin.voided_at is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Check-in is already voided.",
+            )
 
         now = datetime.now(timezone.utc)
-        created_at = checkin.created_at
+        created_at = _to_utc(checkin.created_at)
 
-        if created_at.tzinfo is None:
-            created_at = created_at.replace(tzinfo=timezone.utc)
-
-        # Check-in can be voided within 30 minutes
+        # BR-8: Void allowed only within 30 minutes -> 409
         if now - created_at > timedelta(minutes=30):
-            raise ValueError(
-                "Check-in can only be voided within 30 minutes."
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Check-in can only be voided within 30 minutes.",
             )
 
         checkin.voided_at = now
@@ -220,6 +256,9 @@ class CheckinService:
             {
                 "id": c.id,
                 "user_id": c.user_id,
+                "pod_id": c.pod_id,
+                "subject_id": c.subject_id,
+                "rescue_id": c.rescue_id,
                 "user_name": user_map.get(c.user_id, f"User #{c.user_id}"),
                 "started_at": c.started_at,
                 "ended_at": c.ended_at,
