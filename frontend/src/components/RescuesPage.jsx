@@ -16,6 +16,7 @@ export default function RescuesPage({
   const [topicNote, setTopicNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [completingId, setCompletingId] = useState(null);
+  const [completeDuration, setCompleteDuration] = useState(60);
   const [error, setError] = useState("");
 
   const activePodId =
@@ -73,8 +74,8 @@ export default function RescuesPage({
   async function handleComplete(rescueId) {
     setCompletingId(rescueId);
     try {
-      await api.completeRescue(rescueId);
-      notify("Rescue marked as completed!", "success");
+      await api.completeRescue(rescueId, Number(completeDuration));
+      notify(`Rescue completed (${completeDuration} min credited)!`, "success");
       await loadRescues(activePodId);
       await onRescuesChanged();
     } catch (err) {
@@ -160,20 +161,37 @@ export default function RescuesPage({
                     </div>
 
                     {r.status === "open" && (
-                      <button
-                        type="button"
-                        className="btn btn-success-soft btn-sm"
-                        disabled={isOwn || completingId === r.id}
-                        title={
-                          isOwn
-                            ? "You cannot complete your own rescue"
-                            : "Mark this rescue as completed"
-                        }
-                        onClick={() => handleComplete(r.id)}
-                      >
-                        <CheckCircle2 size={14} />
-                        {completingId === r.id ? "Completing..." : "Help & Complete"}
-                      </button>
+                      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                        {!isOwn && (
+                          <select
+                            className="select"
+                            style={{ width: "auto", padding: "5px 8px", fontSize: "0.82rem" }}
+                            value={completeDuration}
+                            onChange={(e) => setCompleteDuration(Number(e.target.value))}
+                            title="Joint rescue duration (30–180 min)"
+                          >
+                            {[30, 45, 60, 90, 120, 180].map((mins) => (
+                              <option key={mins} value={mins}>
+                                {mins}m
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-success-soft btn-sm"
+                          disabled={isOwn || completingId === r.id}
+                          title={
+                            isOwn
+                              ? "You cannot complete your own rescue"
+                              : "Mark this rescue as completed"
+                          }
+                          onClick={() => handleComplete(r.id)}
+                        >
+                          <CheckCircle2 size={14} />
+                          {completingId === r.id ? "Completing..." : "Help & Complete"}
+                        </button>
+                      </div>
                     )}
                   </div>
 

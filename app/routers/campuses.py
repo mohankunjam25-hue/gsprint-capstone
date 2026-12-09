@@ -52,11 +52,10 @@ def create_campus(
     return new_campus
 
 
-# 2. Get All Campuses (Authenticated users)
+# 2. Get All Campuses (Public)
 @router.get("/", response_model=list[CampusResponse])
 def get_all_campuses(
     db: Session = Depends(get_db),
-    current_user=Depends(get_current_user)
 ):
     return db.query(Campus).all()
 

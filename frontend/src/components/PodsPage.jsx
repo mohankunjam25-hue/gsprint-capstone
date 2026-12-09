@@ -114,6 +114,9 @@ export default function PodsPage({ pods, campuses, onRefresh, onNavigate, notify
                           {pod.member_count}/6 members
                         </span>
                         <span className="badge badge-success">{pod.my_role}</span>
+                        <span className="badge badge-warning">
+                          🔥 {pod.current_streak ?? 0}w streak (best {pod.best_streak ?? 0}w)
+                        </span>
                       </div>
                       <div className="field-hint" style={{ marginTop: 3 }}>
                         Campus: {pod.campus_name || `Campus #${pod.campus_id}`}

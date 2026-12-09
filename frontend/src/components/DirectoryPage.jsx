@@ -204,7 +204,7 @@ export default function DirectoryPage({
   onRefresh,
   notify,
 }) {
-  const isAdmin = user.role === "admin";
+  const isAdmin = user.role === "admin" || user.role === "org_admin";
 
   return (
     <>
