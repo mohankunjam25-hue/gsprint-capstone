@@ -44,6 +44,7 @@ def client(tmp_path):
             db.close()
 
     app.dependency_overrides[get_db] = override_get_db
+    app.state.testing_session_local = TestingSessionLocal
 
     with TestClient(app) as test_client:
         yield test_client

@@ -20,11 +20,13 @@ export default function AdminPage({
   onWorkspaceRefresh,
   notify,
 }) {
-  const [tab, setTab] = useState("overview");
+  const isOrgAdmin = user.role === "admin" || user.role === "org_admin";
+  const [tab, setTab] = useState(isOrgAdmin ? "overview" : "moderation");
   const [overview, setOverview] = useState(null);
   const [users, setUsers] = useState([]);
   const [adminPods, setAdminPods] = useState([]);
   const [adminRescues, setAdminRescues] = useState([]);
+  const [flags, setFlags] = useState([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
@@ -32,29 +34,55 @@ export default function AdminPage({
   const loadAdminData = useCallback(async () => {
     setLoading(true);
     try {
-      const [ov, uList, pList, rList] = await Promise.all([
-        api.getAdminOverview(),
-        api.getAdminUsers(),
-        api.getAdminPods(),
-        api.getAdminRescues(),
-      ]);
-      setOverview(ov);
-      setUsers(uList);
-      setAdminPods(pList);
-      setAdminRescues(rList);
+      const flagPromise = api.getModerationFlags().catch(() => []);
+      if (isOrgAdmin) {
+        const [ov, uList, pList, rList, fList] = await Promise.all([
+          api.getAdminOverview(),
+          api.getAdminUsers(),
+          api.getAdminPods(),
+          api.getAdminRescues(),
+          flagPromise,
+        ]);
+        setOverview(ov);
+        setUsers(uList);
+        setAdminPods(pList);
+        setAdminRescues(rList);
+        setFlags(Array.isArray(fList) ? fList : []);
+      } else {
+        const fList = await api.getModerationFlags();
+        setFlags(Array.isArray(fList) ? fList : []);
+      }
     } catch (err) {
       notify(err.message, "error");
     } finally {
       setLoading(false);
     }
-  }, [notify]);
+  }, [isOrgAdmin, notify]);
 
   useEffect(() => {
     loadAdminData();
   }, [loadAdminData]);
 
-  async function handleToggleUserRole(targetUser) {
-    const nextRole = targetUser.role === "admin" ? "student" : "admin";
+  async function handleResolveFlag(flagId, resolution) {
+    setBusyId(`flag-${flagId}`);
+    try {
+      await api.resolveModerationFlag(flagId, resolution);
+      notify(
+        resolution === "invalidate"
+          ? "Check-in invalidated & voided"
+          : "Anomaly flag dismissed as valid",
+        "success"
+      );
+      await loadAdminData();
+      await onWorkspaceRefresh();
+    } catch (err) {
+      notify(err.message, "error");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleRoleChange(targetUser, nextRole) {
     setBusyId(`user-${targetUser.id}`);
     try {
       await api.updateUserRole(targetUser.id, nextRole);
@@ -104,10 +132,15 @@ export default function AdminPage({
 
           <div className="tabs" style={{ flexWrap: "wrap" }}>
             {[
-              { id: "overview", label: "Overview" },
-              { id: "users", label: `Users (${users.length})` },
-              { id: "catalog", label: "Campuses & Subjects" },
-              { id: "pods", label: `Pods & Rescues` },
+              ...(isOrgAdmin
+                ? [
+                    { id: "overview", label: "Overview" },
+                    { id: "users", label: `Users (${users.length})` },
+                    { id: "catalog", label: "Campuses & Subjects" },
+                    { id: "pods", label: `Pods & Rescues` },
+                  ]
+                : []),
+              { id: "moderation", label: `Moderation Flags (${flags.length})` },
             ].map((t) => (
               <button
                 key={t.id}
@@ -307,21 +340,19 @@ export default function AdminPage({
                             </span>
                           </td>
                           <td>
-                            <button
-                              type="button"
-                              className={`btn btn-sm ${
-                                u.role === "admin" ? "btn-danger-soft" : "btn-secondary"
-                              }`}
+                            <select
+                              className="select"
+                              style={{ width: "auto", padding: "4px 8px", fontSize: "0.84rem" }}
                               disabled={isSelf || busyId === `user-${u.id}`}
-                              onClick={() => handleToggleUserRole(u)}
-                              title={
-                                isSelf
-                                  ? "You cannot demote yourself"
-                                  : "Switch user role"
-                              }
+                              value={u.role}
+                              onChange={(e) => handleRoleChange(u, e.target.value)}
                             >
-                              {u.role === "admin" ? "Set Student" : "Make Admin"}
-                            </button>
+                              {["student", "member", "campus_admin", "org_admin", "admin"].map((roleOpt) => (
+                                <option key={roleOpt} value={roleOpt}>
+                                  {roleOpt}
+                                </option>
+                              ))}
+                            </select>
                           </td>
                         </tr>
                       );
@@ -446,6 +477,63 @@ export default function AdminPage({
                   </div>
                 )}
               </div>
+            </div>
+          )}
+          {tab === "moderation" && (
+            <div className="card">
+              <div className="card-header">
+                <div>
+                  <h3 className="card-title">Anomaly Flag Moderation ({flags.length})</h3>
+                  <p className="card-subtitle">
+                    Dismiss valid study sessions or invalidate duplicate/suspicious check-ins (BR-14)
+                  </p>
+                </div>
+              </div>
+
+              {flags.length === 0 ? (
+                <div className="empty-state">
+                  <p>No open anomaly flags in your campus scope.</p>
+                </div>
+              ) : (
+                <div className="list-stack">
+                  {flags.map((f) => (
+                    <div key={f.flag_id} className="feed-item">
+                      <div className="feed-top">
+                        <div>
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                            <strong>{f.student_name}</strong>
+                            <span className="badge badge-warning">{f.reason}</span>
+                            <span className="badge badge-primary">{f.duration_minutes} min</span>
+                            {f.campus_id && (
+                              <span className="badge badge-muted">Campus #{f.campus_id}</span>
+                            )}
+                          </div>
+                          <p className="feed-note" style={{ marginTop: 6 }}>{f.topic_note}</p>
+                        </div>
+
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            className="btn btn-success-soft btn-sm"
+                            disabled={busyId === `flag-${f.flag_id}`}
+                            onClick={() => handleResolveFlag(f.flag_id, "dismiss")}
+                          >
+                            Dismiss (Valid)
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-danger-soft btn-sm"
+                            disabled={busyId === `flag-${f.flag_id}`}
+                            onClick={() => handleResolveFlag(f.flag_id, "invalidate")}
+                          >
+                            Invalidate Check-in
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </>

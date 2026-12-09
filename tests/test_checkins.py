@@ -43,7 +43,7 @@ def test_create_checkin_invalid_duration(client, auth_headers):
         headers=auth_headers,
     )
 
-    assert response.status_code == 400
+    assert response.status_code == 422
 
 
 def test_create_checkin_future_time(client, auth_headers):
@@ -61,7 +61,7 @@ def test_create_checkin_future_time(client, auth_headers):
         headers=auth_headers,
     )
 
-    assert response.status_code == 400
+    assert response.status_code == 422
 
 
 def test_create_checkin_overlapping_session(client, auth_headers):
@@ -87,7 +87,19 @@ def test_create_checkin_overlapping_session(client, auth_headers):
         headers=auth_headers,
     )
 
-    assert second_response.status_code == 400
+    assert second_response.status_code == 409
+
+    # Voiding the first session within 30 minutes allows the new check-in to succeed
+    first_id = first_response.json()["id"]
+    del_resp = client.delete(f"/checkins/{first_id}", headers=auth_headers)
+    assert del_resp.status_code == 200
+
+    retry_response = client.post(
+        "/checkins/",
+        json=second_payload,
+        headers=auth_headers,
+    )
+    assert retry_response.status_code == 201
 
 
 def test_void_checkin_after_30_minutes(client, auth_headers):
@@ -124,7 +136,7 @@ def test_void_checkin_after_30_minutes(client, auth_headers):
         headers=auth_headers,
     )
 
-    assert response.status_code == 400
+    assert response.status_code == 409
 
 
 def test_void_nonexistent_checkin(client, auth_headers):
@@ -133,7 +145,7 @@ def test_void_nonexistent_checkin(client, auth_headers):
         headers=auth_headers,
     )
 
-    assert response.status_code == 400
+    assert response.status_code == 404
 
 
 def test_create_checkin_older_than_24_hours(client, auth_headers):
@@ -151,21 +163,20 @@ def test_create_checkin_older_than_24_hours(client, auth_headers):
         headers=auth_headers,
     )
 
-    assert response.status_code == 400
+    assert response.status_code == 422
 
 
 def test_create_checkin_daily_limit(client, auth_headers):
-    now = datetime.now(timezone.utc)
+    from zoneinfo import ZoneInfo
 
-    base = now.replace(
-        hour=0,
-        minute=0,
-        second=0,
-        microsecond=0,
-    )
+    ist = ZoneInfo("Asia/Kolkata")
+    now_ist = datetime.now(ist)
 
-    if now.hour < 11:
-        base = base - timedelta(days=1) + timedelta(hours=12)
+    if now_ist.hour >= 11:
+        base = now_ist.replace(hour=0, minute=10, second=0, microsecond=0)
+    else:
+        yesterday = (now_ist - timedelta(days=1)).date()
+        base = datetime(yesterday.year, yesterday.month, yesterday.day, 13, 0, tzinfo=ist)
 
     # Create 4 sessions of 150 minutes = 600 minutes
     for i in range(4):
@@ -175,7 +186,7 @@ def test_create_checkin_daily_limit(client, auth_headers):
         payload = {
             "started_at": started_at.isoformat(),
             "ended_at": ended_at.isoformat(),
-            "topic_note": "Practiced Python backend development.",
+            "topic_note": f"Practiced Python backend development session {i}.",
         }
 
         response = client.post(
@@ -186,14 +197,14 @@ def test_create_checkin_daily_limit(client, auth_headers):
 
         assert response.status_code == 201
 
-    # Try to add another 60-minute session
+    # Try to add another 60-minute session on the same IST calendar day -> 429
     started_at = base + timedelta(minutes=600)
     ended_at = started_at + timedelta(minutes=60)
 
     payload = {
         "started_at": started_at.isoformat(),
         "ended_at": ended_at.isoformat(),
-        "topic_note": "Practiced Python backend development.",
+        "topic_note": "Practiced Python backend development overflow.",
     }
 
     response = client.post(
@@ -202,7 +213,7 @@ def test_create_checkin_daily_limit(client, auth_headers):
         headers=auth_headers,
     )
 
-    assert response.status_code == 400
+    assert response.status_code == 429
 
 def test_void_checkin_success(client, auth_headers):
     payload = get_session_times()

@@ -36,7 +36,11 @@ def verify_password(
     return bcrypt.checkpw(password_bytes, hashed_bytes)
 
 
-def create_access_token(user_id: int) -> str:
+def create_access_token(
+    user_id: int,
+    role: str = "student",
+    campus_id: int | None = None,
+) -> str:
     if not SECRET_KEY:
         raise RuntimeError("SECRET_KEY is not configured.")
 
@@ -46,7 +50,9 @@ def create_access_token(user_id: int) -> str:
 
     payload = {
         "sub": str(user_id),
-        "exp": expiration
+        "role": role,
+        "campus_id": campus_id,
+        "exp": expiration,
     }
 
     token = jwt.encode(

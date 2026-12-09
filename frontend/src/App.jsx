@@ -12,14 +12,18 @@ import {
   LogOut,
   Menu,
   RefreshCw,
+  Target,
+  Trophy,
 } from "lucide-react";
 import { api, getToken, setToken, setUnauthorizedHandler } from "./api";
 import AuthPage from "./components/AuthPage";
 import DashboardPage from "./components/DashboardPage";
 import CheckinsPage from "./components/CheckinsPage";
 import PodsPage from "./components/PodsPage";
+import PledgesPage from "./components/PledgesPage";
 import MeetingsPage from "./components/MeetingsPage";
 import RescuesPage from "./components/RescuesPage";
+import LeaderboardDigestPage from "./components/LeaderboardDigestPage";
 import DirectoryPage from "./components/DirectoryPage";
 import AdminPage from "./components/AdminPage";
 import ProfilePage from "./components/ProfilePage";
@@ -28,16 +32,18 @@ const BASE_NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", subtitle: "Overview & daily sprint progress", icon: LayoutDashboard },
   { id: "checkins", label: "Check-ins", subtitle: "Log study sprints & react to podmates", icon: Clock },
   { id: "pods", label: "Study Pods", subtitle: "Create, join & manage your pods", icon: Users },
+  { id: "pledges", label: "Weekly Pledges", subtitle: "Set targets & track prorated progress", icon: Target },
   { id: "meetings", label: "Google Meet", subtitle: "Live peer study video rooms", icon: Video },
   { id: "rescues", label: "Peer Rescues", subtitle: "Request help & rescue podmates", icon: LifeBuoy },
+  { id: "leaderboard", label: "Leaderboard & Digest", subtitle: "Pod streaks, top helpers & weekly digests", icon: Trophy },
   { id: "directory", label: "Campuses & Subjects", subtitle: "Browse or manage campuses & subjects", icon: Building2 },
   { id: "profile", label: "Profile", subtitle: "Your account details & settings", icon: UserCircle },
 ];
 
 const ADMIN_NAV_ITEM = {
   id: "admin",
-  label: "Admin Panel",
-  subtitle: "Users, roles, catalog & moderation",
+  label: "Admin & Moderation",
+  subtitle: "Users, roles, catalog & anomaly moderation",
   icon: Shield,
 };
 
@@ -198,14 +204,14 @@ export default function App() {
     );
   }
 
-  const navItems =
-    user.role === "admin"
-      ? [
-          ...BASE_NAV_ITEMS.slice(0, 6),
-          ADMIN_NAV_ITEM,
-          BASE_NAV_ITEMS[6],
-        ]
-      : BASE_NAV_ITEMS;
+  const isAdminOrMod = ["admin", "org_admin", "campus_admin"].includes(user.role);
+  const navItems = isAdminOrMod
+    ? [
+        ...BASE_NAV_ITEMS.slice(0, 8),
+        ADMIN_NAV_ITEM,
+        BASE_NAV_ITEMS[8],
+      ]
+    : BASE_NAV_ITEMS;
 
   const currentNav = navItems.find((n) => n.id === page) || navItems[0];
 
@@ -313,6 +319,8 @@ export default function App() {
             <CheckinsPage
               user={user}
               checkins={checkins}
+              pods={pods}
+              subjects={subjects}
               scope={checkinScope}
               onScopeChange={handleScopeChange}
               onRefresh={() => loadWorkspaceData(checkinScope)}
@@ -326,6 +334,14 @@ export default function App() {
               campuses={campuses}
               onRefresh={() => loadWorkspaceData(checkinScope)}
               onNavigate={navigate}
+              notify={notify}
+            />
+          )}
+
+          {page === "pledges" && (
+            <PledgesPage
+              user={user}
+              pods={pods}
               notify={notify}
             />
           )}
@@ -353,6 +369,15 @@ export default function App() {
             />
           )}
 
+          {page === "leaderboard" && (
+            <LeaderboardDigestPage
+              user={user}
+              campuses={campuses}
+              subjects={subjects}
+              notify={notify}
+            />
+          )}
+
           {page === "directory" && (
             <DirectoryPage
               user={user}
@@ -363,7 +388,7 @@ export default function App() {
             />
           )}
 
-          {page === "admin" && user.role === "admin" && (
+          {page === "admin" && isAdminOrMod && (
             <AdminPage
               user={user}
               campuses={campuses}

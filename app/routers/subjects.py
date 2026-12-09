@@ -18,7 +18,11 @@ router = APIRouter(
 )
 
 
-# 1. Create Subject (Admin only)
+def _make_slug(name: str) -> str:
+    return "-".join(name.strip().lower().split())
+
+
+# 1. Create Subject (Admin / Org Admin only)
 @router.post(
     "/",
     response_model=SubjectResponse,
@@ -27,7 +31,7 @@ router = APIRouter(
 def create_subject(
     subject_data: SubjectCreate,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role("admin"))
+    current_user=Depends(require_role("admin", "org_admin"))
 ):
     existing_subject = db.query(Subject).filter(
         Subject.name == subject_data.name
@@ -35,13 +39,16 @@ def create_subject(
 
     if existing_subject:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_409_CONFLICT,
             detail="Subject already exists"
         )
 
+    slug = subject_data.slug or _make_slug(subject_data.name)
     new_subject = Subject(
         name=subject_data.name,
-        description=subject_data.description
+        slug=slug,
+        description=subject_data.description,
+        is_active=True,
     )
 
     db.add(new_subject)
@@ -80,13 +87,14 @@ def get_subject(
     return subject
 
 
-# 4. Update Subject (Admin only)
+# 4. Update Subject (Admin / Org Admin only)
 @router.put("/{subject_id}", response_model=SubjectResponse)
+@router.patch("/{subject_id}", response_model=SubjectResponse)
 def update_subject(
     subject_id: int,
     subject_data: SubjectUpdate,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role("admin"))
+    current_user=Depends(require_role("admin", "org_admin"))
 ):
     subject = db.query(Subject).filter(
         Subject.id == subject_id
@@ -104,6 +112,9 @@ def update_subject(
     if subject_data.description is not None:
         subject.description = subject_data.description
 
+    if subject_data.is_active is not None:
+        subject.is_active = subject_data.is_active
+
     db.commit()
     db.refresh(subject)
 
@@ -115,7 +126,7 @@ def update_subject(
 def delete_subject(
     subject_id: int,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role("admin"))
+    current_user=Depends(require_role("admin", "org_admin"))
 ):
     subject = db.query(Subject).filter(
         Subject.id == subject_id

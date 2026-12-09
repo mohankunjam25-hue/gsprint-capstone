@@ -21,7 +21,7 @@ router = APIRouter(
 
 
 class UserRoleUpdate(BaseModel):
-    role: str = Field(pattern="^(student|admin)$")
+    role: str = Field(pattern="^(student|member|campus_admin|org_admin|admin)$")
 
 
 class PodStatusUpdate(BaseModel):
@@ -31,7 +31,7 @@ class PodStatusUpdate(BaseModel):
 @router.get("/overview")
 def get_admin_overview(
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role("admin")),
+    current_user: User = Depends(require_role("admin", "org_admin")),
 ):
     total_study_minutes = (
         db.query(func.coalesce(func.sum(Checkin.duration_minutes), 0))
@@ -62,7 +62,7 @@ def get_admin_overview(
 @router.get("/users")
 def list_all_users(
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role("admin")),
+    current_user: User = Depends(require_role("admin", "org_admin")),
 ):
     users = db.query(User).order_by(User.id.asc()).all()
     return [
@@ -83,7 +83,7 @@ def update_user_role(
     user_id: int,
     payload: UserRoleUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role("admin")),
+    current_user: User = Depends(require_role("admin", "org_admin")),
 ):
     user = db.get(User, user_id)
     if not user:
@@ -115,7 +115,7 @@ def update_user_role(
 @router.get("/pods")
 def list_all_pods(
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role("admin")),
+    current_user: User = Depends(require_role("admin", "org_admin")),
 ):
     pods = db.query(Pod).order_by(Pod.created_at.desc()).all()
     campuses = {c.id: c.name for c in db.query(Campus).all()}
@@ -151,7 +151,7 @@ def update_pod_status(
     pod_id: int,
     payload: PodStatusUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role("admin")),
+    current_user: User = Depends(require_role("admin", "org_admin")),
 ):
     pod = db.get(Pod, pod_id)
     if not pod:
@@ -169,7 +169,7 @@ def update_pod_status(
 @router.get("/rescues")
 def list_all_rescues(
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role("admin")),
+    current_user: User = Depends(require_role("admin", "org_admin")),
 ):
     rescues = db.query(Rescue).order_by(Rescue.created_at.desc()).limit(100).all()
     users = {u.id: u.name for u in db.query(User).all()}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BookOpen, Clock, LifeBuoy, Users, AlertCircle } from "lucide-react";
 import { api, setToken } from "../api";
 
@@ -7,9 +7,18 @@ export default function AuthPage({ onAuthSuccess }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [campusId, setCampusId] = useState("");
+  const [campuses, setCampuses] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    api
+      .getPublicCampuses()
+      .then((list) => setCampuses(Array.isArray(list) ? list : []))
+      .catch(() => {});
+  }, []);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -23,6 +32,7 @@ export default function AuthPage({ onAuthSuccess }) {
           name: name.trim(),
           email: email.trim(),
           password,
+          campus_id: campusId ? Number(campusId) : null,
         });
         // Auto-login immediately after registration
         const loginData = await api.login({
@@ -146,20 +156,41 @@ export default function AuthPage({ onAuthSuccess }) {
 
           <form className="form-stack" onSubmit={handleSubmit}>
             {mode === "register" && (
-              <div className="field">
-                <label htmlFor="auth-name">Full Name</label>
-                <input
-                  id="auth-name"
-                  className="input"
-                  type="text"
-                  placeholder="e.g. Aarav Sharma"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  minLength={2}
-                  maxLength={100}
-                  required
-                />
-              </div>
+              <>
+                <div className="field">
+                  <label htmlFor="auth-name">Full Name</label>
+                  <input
+                    id="auth-name"
+                    className="input"
+                    type="text"
+                    placeholder="e.g. Aarav Sharma"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    minLength={2}
+                    maxLength={100}
+                    required
+                  />
+                </div>
+
+                {campuses.length > 0 && (
+                  <div className="field">
+                    <label htmlFor="auth-campus">Campus (optional)</label>
+                    <select
+                      id="auth-campus"
+                      className="select"
+                      value={campusId}
+                      onChange={(e) => setCampusId(e.target.value)}
+                    >
+                      <option value="">Select campus...</option>
+                      {campuses.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} {c.location ? `(${c.location})` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </>
             )}
 
             <div className="field">
