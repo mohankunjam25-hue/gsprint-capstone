@@ -114,15 +114,6 @@ def create_rescue(
 ):
     now = datetime.now(ZoneInfo("Asia/Kolkata"))
 
-    # Allow requests only after Wednesday 12 PM IST
-    if now.weekday() < 2 or (
-        now.weekday() == 2 and now.hour < 12
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="Rescue requests are allowed after Wednesday 12 PM IST",
-        )
-
     pod = db.query(Pod).filter(Pod.id == pod_id).first()
 
     if not pod:

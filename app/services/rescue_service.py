@@ -3,8 +3,8 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
-from app.models.pledge import WeeklyPledge
-from app.services.pledge_service import get_member_weekly_progress
+from app.models.checkin import Checkin
+from app.models.rescue_credit import RescueCredit
 
 WEEKLY_TARGET_MINUTES = 600
 
@@ -30,25 +30,40 @@ def check_linear_pace(
     )
     week_end_ist = week_start_ist + timedelta(days=7)
 
-    target_minutes = WEEKLY_TARGET_MINUTES
-    if pod_id is not None:
-        pledge = (
-            db.query(WeeklyPledge)
-            .filter(
-                WeeklyPledge.pod_id == pod_id,
-                WeeklyPledge.user_id == user_id,
-                WeeklyPledge.week_key == week_key,
-            )
-            .first()
+    week_end = week_start + timedelta(days=7)
+
+
+    actual_minutes = (
+        db.query(func.coalesce(func.sum(Checkin.duration_minutes), 0))
+        .filter(
+            Checkin.user_id == user_id,
+            Checkin.started_at >= week_start,
+            Checkin.started_at < week_end,
+            Checkin.voided_at.is_(None),
         )
         if pledge is not None:
             target_minutes = pledge.effective_target_minutes
 
-    _, actual_minutes = get_member_weekly_progress(
-        db,
-        user_id,
-        week_start_ist.astimezone(timezone.utc),
-        week_end_ist.astimezone(timezone.utc),
+    rescue_minutes = (
+        db.query(func.coalesce(func.sum(RescueCredit.credit_minutes), 0))
+        .filter(
+            RescueCredit.user_id == user_id,
+            RescueCredit.created_at >= week_start,
+            RescueCredit.created_at < week_end,
+        )
+        .scalar()
+    )
+
+    actual_minutes += rescue_minutes
+
+
+
+    elapsed_seconds = (now - week_start).total_seconds()
+    total_week_seconds = 7 * 24 * 60 * 60
+
+    elapsed_ratio = min(
+        max(elapsed_seconds / total_week_seconds, 0),
+        1
     )
 
     elapsed_seconds = (now - week_start_ist).total_seconds()
