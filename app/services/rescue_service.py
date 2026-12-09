@@ -5,7 +5,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.checkin import Checkin
-
+from app.models.rescue_credit import RescueCredit
 
 WEEKLY_TARGET_MINUTES = 600
 
@@ -25,6 +25,7 @@ def check_linear_pace(
 
     week_end = week_start + timedelta(days=7)
 
+
     actual_minutes = (
         db.query(func.coalesce(func.sum(Checkin.duration_minutes), 0))
         .filter(
@@ -35,6 +36,20 @@ def check_linear_pace(
         )
         .scalar()
     )
+
+    rescue_minutes = (
+        db.query(func.coalesce(func.sum(RescueCredit.credit_minutes), 0))
+        .filter(
+            RescueCredit.user_id == user_id,
+            RescueCredit.created_at >= week_start,
+            RescueCredit.created_at < week_end,
+        )
+        .scalar()
+    )
+
+    actual_minutes += rescue_minutes
+
+
 
     elapsed_seconds = (now - week_start).total_seconds()
     total_week_seconds = 7 * 24 * 60 * 60
