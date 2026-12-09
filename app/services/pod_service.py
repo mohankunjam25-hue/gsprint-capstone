@@ -178,11 +178,9 @@ def join_pod(db: Session, user: User, join_data: PodJoin) -> Pod:
         raise
 
 
-
 def leave_pod(db: Session, user: User, pod_id: int) -> dict:
     """Allow an active member to leave a study pod."""
 
-    # 1. Find the pod.
     pod = db.get(Pod, pod_id)
 
     if pod is None or pod.status != "active":
@@ -191,7 +189,6 @@ def leave_pod(db: Session, user: User, pod_id: int) -> dict:
             detail="Active pod not found.",
         )
 
-    # 2. Find the user's membership.
     membership = (
         db.query(PodMember)
         .filter(
@@ -208,14 +205,12 @@ def leave_pod(db: Session, user: User, pod_id: int) -> dict:
             detail="You are not an active member of this pod.",
         )
 
-    # 3. Prevent the owner from leaving without transferring ownership.
     if membership.role == "owner":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Pod owner cannot leave before transferring ownership.",
         )
 
-    # 4. Mark the membership as inactive.
     try:
         membership.left_at = datetime.now(timezone.utc)
 
@@ -231,11 +226,11 @@ def leave_pod(db: Session, user: User, pod_id: int) -> dict:
         raise
 
 
-def list_user_pods(db: Session, user: User) -> list[dict]:
-    """Return active study pods the user currently belongs to, including member details."""
-    memberships = (
-        db.query(PodMember)
-        .join(Pod, PodMember.pod_id == Pod.id)
+def list_user_pods(db: Session, user: User) -> list[Pod]:
+    """Return all active pods the user is currently an active member of."""
+    return (
+        db.query(Pod)
+        .join(PodMember, PodMember.pod_id == Pod.id)
         .filter(
             PodMember.user_id == user.id,
             PodMember.left_at.is_(None),
@@ -244,41 +239,114 @@ def list_user_pods(db: Session, user: User) -> list[dict]:
         .all()
     )
 
-    pods_out = []
-    for my_membership in memberships:
-        pod = my_membership.pod
-        active_members = (
-            db.query(PodMember)
-            .filter(
-                PodMember.pod_id == pod.id,
-                PodMember.left_at.is_(None),
-            )
-            .all()
-        )
-        campus = db.get(Campus, pod.campus_id)
-        pods_out.append(
-            {
-                "id": pod.id,
-                "name": pod.name,
-                "description": pod.description,
-                "invite_code": pod.invite_code,
-                "created_by": pod.created_by,
-                "campus_id": pod.campus_id,
-                "campus_name": campus.name if campus else None,
-                "status": pod.status,
-                "created_at": pod.created_at,
-                "my_role": my_membership.role,
-                "member_count": len(active_members),
-                "members": [
-                    {
-                        "user_id": m.user_id,
-                        "name": m.user.name if m.user else f"User #{m.user_id}",
-                        "role": m.role,
-                        "joined_at": m.joined_at,
-                    }
-                    for m in active_members
-                ],
-            }
+
+def get_pod_detail(db: Session, user: User, pod_id: int) -> dict:
+    """Return pod details, active members, and 3-6 member capacity status."""
+    pod = db.get(Pod, pod_id)
+    if pod is None or pod.status != "active":
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Active pod not found.",
         )
 
-    return pods_out
+    is_member = (
+        db.query(PodMember)
+        .filter(
+            PodMember.pod_id == pod_id,
+            PodMember.user_id == user.id,
+            PodMember.left_at.is_(None),
+        )
+        .first()
+    )
+    if is_member is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not an active member of this pod.",
+        )
+
+    active_members = (
+        db.query(PodMember)
+        .filter(
+            PodMember.pod_id == pod_id,
+            PodMember.left_at.is_(None),
+        )
+        .all()
+    )
+    count = len(active_members)
+    return {
+        "id": pod.id,
+        "name": pod.name,
+        "description": pod.description,
+        "invite_code": pod.invite_code,
+        "created_by": pod.created_by,
+        "campus_id": pod.campus_id,
+        "status": pod.status,
+        "created_at": pod.created_at,
+        "active_member_count": count,
+        "is_capacity_valid": 3 <= count <= 6,
+        "members": active_members,
+    }
+
+
+def transfer_ownership(
+    db: Session,
+    current_owner: User,
+    pod_id: int,
+    new_owner_id: int,
+) -> dict:
+    """Transfer pod ownership from the current owner to another active member."""
+    pod = db.get(Pod, pod_id)
+    if pod is None or pod.status != "active":
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Active pod not found.",
+        )
+
+    owner_membership = (
+        db.query(PodMember)
+        .filter(
+            PodMember.pod_id == pod_id,
+            PodMember.user_id == current_owner.id,
+            PodMember.left_at.is_(None),
+        )
+        .first()
+    )
+    if owner_membership is None or owner_membership.role != "owner":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the pod owner can transfer ownership.",
+        )
+
+    if new_owner_id == current_owner.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You are already the pod owner.",
+        )
+
+    target_membership = (
+        db.query(PodMember)
+        .filter(
+            PodMember.pod_id == pod_id,
+            PodMember.user_id == new_owner_id,
+            PodMember.left_at.is_(None),
+        )
+        .first()
+    )
+    if target_membership is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Target user is not an active member of this pod.",
+        )
+
+    try:
+        owner_membership.role = "member"
+        target_membership.role = "owner"
+        db.commit()
+        return {
+            "message": "Pod ownership transferred successfully.",
+            "pod_id": pod_id,
+            "new_owner_id": new_owner_id,
+        }
+    except Exception:
+        db.rollback()
+        raise

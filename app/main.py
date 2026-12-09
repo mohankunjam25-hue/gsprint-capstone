@@ -5,28 +5,24 @@ from app.database import Base, engine
 
 # Models
 from app.models.campus import Campus
-from app.models.checkin import Checkin  # noqa: F401
-from app.models.checkin_reaction import CheckinReaction  # noqa: F401
-from app.models.general_message import GeneralMessage  # noqa: F401
-from app.models.meeting_invite import MeetingInvite  # noqa: F401
-from app.models.meeting_message import MeetingMessage  # noqa: F401
-from app.models.pod import Pod  # noqa: F401
-from app.models.pod_meeting import PodMeeting  # noqa: F401
-from app.models.pod_member import PodMember  # noqa: F401
-from app.models.pod_message import PodMessage  # noqa: F401
-from app.models.rescue import Rescue  # noqa: F401
-from app.models.rescue_credit import RescueCredit  # noqa: F401
-from app.models.subject import Subject  # noqa: F401
-from app.models.user import User  # noqa: F401
-from app.models.anomaly_flag import AnomalyFlag  # noqa: F401
+from app.models.checkin import Checkin
+from app.models.pledge import WeeklyPledge
+from app.models.pod import Pod
+from app.models.pod_member import PodMember
+from app.models.rescue import Rescue
+from app.models.subject import Subject
+from app.models.checkin_reaction import CheckinReaction
+from app.models.user import User
 
 # Routers
 from app.routers.admin import router as admin_router
 from app.routers.auth import router as auth_router
 from app.routers.campuses import router as campuses_router
 from app.routers.checkins import router as checkins_router
-from app.routers.meetings import router as meetings_router
+from app.routers.pledges import router as pledges_router
 from app.routers.pods import router as pods_router
+from app.routers.subjects import router as subjects_router
+from app.routers.rescues import router as rescues_router
 from app.routers.reactions import router as reactions_router
 from app.routers.rescues import router as rescues_router
 from app.routers.subjects import router as subjects_router
@@ -59,6 +55,7 @@ app.include_router(auth_router)
 app.include_router(campuses_router)
 app.include_router(subjects_router)
 app.include_router(pods_router)
+app.include_router(pledges_router)
 app.include_router(rescues_router)
 app.include_router(reactions_router)
 app.include_router(checkins_router)
