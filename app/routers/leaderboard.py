@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -10,8 +11,7 @@ from app.models.pod import Pod
 from app.models.pod_member import PodMember
 from app.models.rescue_credit import RescueCredit
 from app.models.user import User
-from app.services.digest_service import _to_utc, normalize_week_key
-from app.services.pledge_service import get_member_weekly_progress
+from app.services.digest_service import normalize_week_key
 
 router = APIRouter(prefix="/leaderboard", tags=["Leaderboards"])
 
@@ -26,31 +26,69 @@ def get_pod_leaderboard(
     """Rank active pods by current_streak and current-week pledge completion rate."""
     week_key, week_start_utc, week_end_utc, _ = normalize_week_key()
     pods = db.query(Pod).filter(Pod.status == "active").all()
+    if not pods:
+        return {"week_key": week_key, "total": 0, "limit": limit, "offset": offset, "items": []}
+
     campus_map = {c.id: c.name for c in db.query(Campus).all()}
+
+    # Batch load memberships and pledges in 2 queries instead of N+1 per member
+    pod_members_map: dict[int, list[int]] = {}
+    for pm in db.query(PodMember).filter(PodMember.left_at.is_(None)).all():
+        pod_members_map.setdefault(pm.pod_id, []).append(pm.user_id)
+
+    pledge_map: dict[tuple[int, int], tuple[int, int]] = {}
+    for pl in db.query(WeeklyPledge).filter(WeeklyPledge.week_key == week_key).all():
+        pledge_map[(pl.pod_id, pl.user_id)] = (
+            pl.effective_target_sessions,
+            pl.effective_target_minutes,
+        )
+
+    # Batch aggregate check-in counts/minutes & rescue credit counts/minutes per user
+    checkin_progress: dict[int, tuple[int, int]] = {
+        uid: (int(cnt or 0), int(mins or 0))
+        for uid, cnt, mins in (
+            db.query(
+                Checkin.user_id,
+                func.count(Checkin.id),
+                func.coalesce(func.sum(Checkin.duration_minutes), 0),
+            )
+            .filter(
+                Checkin.voided_at.is_(None),
+                Checkin.started_at >= week_start_utc,
+                Checkin.started_at < week_end_utc,
+            )
+            .group_by(Checkin.user_id)
+            .all()
+        )
+    }
+
+    rescue_progress: dict[int, tuple[int, int]] = {
+        uid: (int(cnt or 0), int(mins or 0))
+        for uid, cnt, mins in (
+            db.query(
+                RescueCredit.user_id,
+                func.count(RescueCredit.id),
+                func.coalesce(func.sum(RescueCredit.credit_minutes), 0),
+            )
+            .filter(
+                RescueCredit.created_at >= week_start_utc,
+                RescueCredit.created_at < week_end_utc,
+            )
+            .group_by(RescueCredit.user_id)
+            .all()
+        )
+    }
 
     ranked = []
     for pod in pods:
-        members = (
-            db.query(PodMember)
-            .filter(PodMember.pod_id == pod.id, PodMember.left_at.is_(None))
-            .all()
-        )
-        active_count = len(members)
+        member_ids = pod_members_map.get(pod.id, [])
+        active_count = len(member_ids)
         met_count = 0
-        for m in members:
-            pledge = (
-                db.query(WeeklyPledge)
-                .filter(
-                    WeeklyPledge.pod_id == pod.id,
-                    WeeklyPledge.user_id == m.user_id,
-                    WeeklyPledge.week_key == week_key,
-                )
-                .first()
-            )
-            req_s = pledge.effective_target_sessions if pledge else 5
-            req_m = pledge.effective_target_minutes if pledge else 300
-            ls, lm = get_member_weekly_progress(db, m.user_id, week_start_utc, week_end_utc)
-            if ls >= req_s and lm >= req_m:
+        for uid in member_ids:
+            req_s, req_m = pledge_map.get((pod.id, uid), (5, 300))
+            cs, cm = checkin_progress.get(uid, (0, 0))
+            rs, rm = rescue_progress.get(uid, (0, 0))
+            if (cs + rs) >= req_s and (cm + rm) >= req_m:
                 met_count += 1
 
         completion_rate = round((met_count / active_count) * 100, 1) if active_count else 0.0
@@ -98,58 +136,62 @@ def get_helper_and_learner_leaderboard(
         user_query = user_query.filter(User.campus_id == campus_id)
     users = {u.id: u for u in user_query.all()}
 
-    helper_stats: dict[int, dict] = {}
-    for cr in db.query(RescueCredit).all():
-        if cr.user_id not in users:
-            continue
-        if not (week_start_utc <= _to_utc(cr.created_at) < week_end_utc):
-            continue
-        if cr.assist_points <= 0:
-            continue
-        entry = helper_stats.setdefault(
-            cr.user_id,
-            {
-                "user_id": cr.user_id,
-                "name": users[cr.user_id].name,
-                "campus_id": users[cr.user_id].campus_id,
-                "assist_points": 0,
-                "rescue_minutes": 0,
-            },
+    helper_rows = (
+        db.query(
+            RescueCredit.user_id,
+            func.coalesce(func.sum(RescueCredit.assist_points), 0),
+            func.coalesce(func.sum(RescueCredit.credit_minutes), 0),
         )
-        entry["assist_points"] += cr.assist_points
-        entry["rescue_minutes"] += cr.credit_minutes
-
-    learner_stats: dict[int, dict] = {}
-    for ci in db.query(Checkin).filter(Checkin.voided_at.is_(None)).all():
-        if ci.user_id not in users:
-            continue
-        if subject_id is not None and ci.subject_id != subject_id:
-            continue
-        if not (week_start_utc <= _to_utc(ci.started_at) < week_end_utc):
-            continue
-        entry = learner_stats.setdefault(
-            ci.user_id,
-            {
-                "user_id": ci.user_id,
-                "name": users[ci.user_id].name,
-                "campus_id": users[ci.user_id].campus_id,
-                "sessions_count": 0,
-                "total_minutes": 0,
-            },
+        .filter(
+            RescueCredit.assist_points > 0,
+            RescueCredit.created_at >= week_start_utc,
+            RescueCredit.created_at < week_end_utc,
         )
-        entry["sessions_count"] += 1
-        entry["total_minutes"] += ci.duration_minutes
+        .group_by(RescueCredit.user_id)
+        .all()
+    )
 
-    helpers = sorted(
-        helper_stats.values(),
-        key=lambda x: (x["assist_points"], x["rescue_minutes"]),
-        reverse=True,
+    helpers = []
+    for uid, pts, mins in helper_rows:
+        if uid not in users:
+            continue
+        helpers.append(
+            {
+                "user_id": uid,
+                "name": users[uid].name,
+                "campus_id": users[uid].campus_id,
+                "assist_points": int(pts or 0),
+                "rescue_minutes": int(mins or 0),
+            }
+        )
+    helpers.sort(key=lambda x: (x["assist_points"], x["rescue_minutes"]), reverse=True)
+
+    checkin_q = db.query(
+        Checkin.user_id,
+        func.count(Checkin.id),
+        func.coalesce(func.sum(Checkin.duration_minutes), 0),
+    ).filter(
+        Checkin.voided_at.is_(None),
+        Checkin.started_at >= week_start_utc,
+        Checkin.started_at < week_end_utc,
     )
-    learners = sorted(
-        learner_stats.values(),
-        key=lambda x: (x["total_minutes"], x["sessions_count"]),
-        reverse=True,
-    )
+    if subject_id is not None:
+        checkin_q = checkin_q.filter(Checkin.subject_id == subject_id)
+
+    learners = []
+    for uid, cnt, mins in checkin_q.group_by(Checkin.user_id).all():
+        if uid not in users:
+            continue
+        learners.append(
+            {
+                "user_id": uid,
+                "name": users[uid].name,
+                "campus_id": users[uid].campus_id,
+                "sessions_count": int(cnt or 0),
+                "total_minutes": int(mins or 0),
+            }
+        )
+    learners.sort(key=lambda x: (x["total_minutes"], x["sessions_count"]), reverse=True)
 
     return {
         "week_key": canonical_key,
