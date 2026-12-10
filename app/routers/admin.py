@@ -40,7 +40,9 @@ def get_admin_overview(
     )
     return {
         "total_users": db.query(User).count(),
-        "total_admins": db.query(User).filter(User.role == "admin").count(),
+        "total_admins": db.query(User)
+        .filter(User.role.in_(["admin", "org_admin", "campus_admin"]))
+        .count(),
         "total_campuses": db.query(Campus).count(),
         "total_subjects": db.query(Subject).count(),
         "total_pods": db.query(Pod).count(),
@@ -92,7 +94,7 @@ def update_user_role(
             detail="User not found.",
         )
 
-    if user.id == current_user.id and payload.role != "admin":
+    if user.id == current_user.id and payload.role not in ("admin", "org_admin"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="You cannot remove your own admin role.",
