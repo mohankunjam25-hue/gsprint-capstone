@@ -1,4 +1,6 @@
-import { Clock, Users, LifeBuoy, CheckCircle2, ArrowRight } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Clock, Users, LifeBuoy, CheckCircle2, ArrowRight, HeartHandshake } from "lucide-react";
+import { api } from "../api";
 
 function isSameLocalDay(isoString) {
   const d = new Date(isoString);
@@ -17,6 +19,27 @@ export default function DashboardPage({
   openRescuesCount,
   onNavigate,
 }) {
+  const [nudges, setNudges] = useState([]);
+  const [cheeringId, setCheeringId] = useState(null);
+
+  useEffect(() => {
+    api
+      .getCheerNudges()
+      .then((res) => setNudges(Array.isArray(res) ? res : []))
+      .catch(() => {});
+  }, [checkins]);
+
+  async function handleSendCheer(checkinId) {
+    setCheeringId(checkinId);
+    try {
+      await api.toggleReaction(checkinId, "clap");
+      setNudges((prev) => prev.filter((n) => n.checkin_id !== checkinId));
+    } catch {
+      // keep silent if reaction fails
+    } finally {
+      setCheeringId(null);
+    }
+  }
   const myActiveCheckins = checkins.filter(
     (c) => c.user_id === user.id && !c.voided_at
   );
@@ -106,6 +129,42 @@ export default function DashboardPage({
           <div className="stat-foot">Help podmates after Wed 12 PM IST</div>
         </div>
       </div>
+
+      {nudges.length > 0 && (
+        <div className="card" style={{ borderColor: "#fde68a", background: "#fffbeb" }}>
+          <div className="card-header" style={{ marginBottom: 10 }}>
+            <div>
+              <h3 className="card-title" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <HeartHandshake size={18} color="#d97706" /> Podmate Cheer Nudges ({nudges.length})
+              </h3>
+              <p className="card-subtitle">
+                Podmates with sessions over 48h old without reactions — send encouragement!
+              </p>
+            </div>
+          </div>
+          <div className="list-stack">
+            {nudges.slice(0, 3).map((n) => (
+              <div key={n.checkin_id} className="feed-item" style={{ background: "#ffffff" }}>
+                <div className="feed-top">
+                  <div>
+                    <strong>{n.duration_minutes} min session</strong>{" "}
+                    <span className="field-hint">• {n.message}</span>
+                    <div className="field-hint">{n.topic_note}</div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={cheeringId === n.checkin_id}
+                    onClick={() => handleSendCheer(n.checkin_id)}
+                  >
+                    {cheeringId === n.checkin_id ? "Sending..." : "👏 Send Cheer"}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="two-col">
         <div className="card">

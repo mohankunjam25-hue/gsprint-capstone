@@ -10,6 +10,8 @@ export default function PodsPage({ pods, campuses, onRefresh, onNavigate, notify
   const [creating, setCreating] = useState(false);
   const [joining, setJoining] = useState(false);
   const [leavingId, setLeavingId] = useState(null);
+  const [transferTargets, setTransferTargets] = useState({});
+  const [transferringId, setTransferringId] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
   const [createError, setCreateError] = useState("");
   const [joinError, setJoinError] = useState("");
@@ -69,6 +71,22 @@ export default function PodsPage({ pods, campuses, onRefresh, onNavigate, notify
       notify(err.message, "error");
     } finally {
       setLeavingId(null);
+    }
+  }
+
+  async function handleTransferOwnership(pod) {
+    const otherMembers = (pod.members || []).filter((m) => m.role !== "owner");
+    const chosenId = Number(transferTargets[pod.id] || otherMembers[0]?.user_id);
+    if (!chosenId) return;
+    setTransferringId(pod.id);
+    try {
+      await api.transferPodOwnership(pod.id, chosenId);
+      notify("Pod ownership transferred!", "success");
+      await onRefresh();
+    } catch (err) {
+      notify(err.message, "error");
+    } finally {
+      setTransferringId(null);
     }
   }
 
@@ -181,6 +199,42 @@ export default function PodsPage({ pods, campuses, onRefresh, onNavigate, notify
                       ))}
                     </div>
                   </div>
+
+                  {pod.my_role === "owner" &&
+                    (pod.members || []).some((m) => m.role !== "owner") && (
+                      <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, flexWrap: "wrap" }}>
+                        <select
+                          className="select"
+                          style={{ width: "auto", padding: "4px 8px", fontSize: "0.82rem" }}
+                          value={
+                            transferTargets[pod.id] ||
+                            (pod.members.find((m) => m.role !== "owner")?.user_id ?? "")
+                          }
+                          onChange={(e) =>
+                            setTransferTargets((prev) => ({
+                              ...prev,
+                              [pod.id]: e.target.value,
+                            }))
+                          }
+                        >
+                          {pod.members
+                            .filter((m) => m.role !== "owner")
+                            .map((m) => (
+                              <option key={m.user_id} value={m.user_id}>
+                                {m.name}
+                              </option>
+                            ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          disabled={transferringId === pod.id}
+                          onClick={() => handleTransferOwnership(pod)}
+                        >
+                          {transferringId === pod.id ? "Transferring..." : "Transfer Ownership"}
+                        </button>
+                      </div>
+                    )}
                 </div>
               ))}
             </div>

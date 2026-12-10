@@ -84,6 +84,8 @@ export default function App() {
     setSubjects([]);
     setOpenRescuesCount(0);
     setPendingInvitesCount(0);
+    setPage("dashboard");
+    window.location.hash = "dashboard";
   }, []);
 
   useEffect(() => {
@@ -213,7 +215,8 @@ export default function App() {
       ]
     : BASE_NAV_ITEMS;
 
-  const currentNav = navItems.find((n) => n.id === page) || navItems[0];
+  const activePage = navItems.some((n) => n.id === page) ? page : "dashboard";
+  const currentNav = navItems.find((n) => n.id === activePage) || navItems[0];
 
   return (
     <div className="app-shell">
@@ -238,7 +241,7 @@ export default function App() {
                 <button
                   key={item.id}
                   type="button"
-                  className={`nav-item ${page === item.id ? "active" : ""}`}
+                  className={`nav-item ${activePage === item.id ? "active" : ""}`}
                   onClick={() => navigate(item.id)}
                 >
                   <Icon size={18} />
@@ -305,7 +308,7 @@ export default function App() {
         </header>
 
         <main className="page-content">
-          {page === "dashboard" && (
+          {activePage === "dashboard" && (
             <DashboardPage
               user={user}
               pods={pods}
@@ -315,7 +318,7 @@ export default function App() {
             />
           )}
 
-          {page === "checkins" && (
+          {activePage === "checkins" && (
             <CheckinsPage
               user={user}
               checkins={checkins}
@@ -328,7 +331,7 @@ export default function App() {
             />
           )}
 
-          {page === "pods" && (
+          {activePage === "pods" && (
             <PodsPage
               pods={pods}
               campuses={campuses}
@@ -338,7 +341,7 @@ export default function App() {
             />
           )}
 
-          {page === "pledges" && (
+          {activePage === "pledges" && (
             <PledgesPage
               user={user}
               pods={pods}
@@ -346,7 +349,7 @@ export default function App() {
             />
           )}
 
-          {page === "meetings" && (
+          {activePage === "meetings" && (
             <MeetingsPage
               user={user}
               pods={pods}
@@ -359,7 +362,7 @@ export default function App() {
             />
           )}
 
-          {page === "rescues" && (
+          {activePage === "rescues" && (
             <RescuesPage
               user={user}
               pods={pods}
@@ -369,7 +372,7 @@ export default function App() {
             />
           )}
 
-          {page === "leaderboard" && (
+          {activePage === "leaderboard" && (
             <LeaderboardDigestPage
               user={user}
               campuses={campuses}
@@ -378,7 +381,7 @@ export default function App() {
             />
           )}
 
-          {page === "directory" && (
+          {activePage === "directory" && (
             <DirectoryPage
               user={user}
               campuses={campuses}
@@ -388,7 +391,7 @@ export default function App() {
             />
           )}
 
-          {page === "admin" && isAdminOrMod && (
+          {activePage === "admin" && isAdminOrMod && (
             <AdminPage
               user={user}
               campuses={campuses}
@@ -398,7 +401,7 @@ export default function App() {
             />
           )}
 
-          {page === "profile" && (
+          {activePage === "profile" && (
             <ProfilePage
               user={user}
               onProfileUpdated={(updated) => setUser(updated)}

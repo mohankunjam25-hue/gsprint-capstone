@@ -99,6 +99,8 @@ export const api = {
     request("/subjects/", { method: "POST", body: payload }),
   updateSubject: (id, payload) =>
     request(`/subjects/${id}`, { method: "PUT", body: payload }),
+  toggleSubjectActive: (id, is_active) =>
+    request(`/subjects/${id}`, { method: "PATCH", body: { is_active } }),
   deleteSubject: (id) => request(`/subjects/${id}`, { method: "DELETE" }),
 
   // Study Pods
@@ -111,6 +113,11 @@ export const api = {
     }),
   leavePod: (podId) =>
     request(`/pods/${podId}/leave`, { method: "POST" }),
+  transferPodOwnership: (podId, new_owner_id) =>
+    request(`/pods/${podId}/transfer-ownership`, {
+      method: "POST",
+      body: { new_owner_id },
+    }),
 
   // Check-ins & Reactions
   getCheckins: (scope = "all") => request(`/checkins/?scope=${scope}`),
@@ -123,6 +130,7 @@ export const api = {
       method: "POST",
       body: { reaction },
     }),
+  getCheerNudges: () => request("/cheer-nudges/"),
 
   // Weekly Pledges
   getPodPledges: (podId) => request(`/pods/${podId}/pledges/`),

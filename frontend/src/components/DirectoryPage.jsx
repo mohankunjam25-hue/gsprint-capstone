@@ -12,6 +12,7 @@ function ResourceColumn({
   secondaryPlaceholder,
   onCreate,
   onUpdate,
+  onToggleActive,
   onDelete,
   notify,
 }) {
@@ -160,11 +161,32 @@ function ResourceColumn({
                 ) : (
                   <div className="feed-top">
                     <div>
-                      <strong>{item.name}</strong>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <strong>{item.name}</strong>
+                        {typeof item.is_active === "boolean" && (
+                          <span
+                            className={`badge ${
+                              item.is_active ? "badge-success" : "badge-muted"
+                            }`}
+                          >
+                            {item.is_active ? "Active" : "Inactive"}
+                          </span>
+                        )}
+                      </div>
                       {extra && <div className="field-hint">{extra}</div>}
                     </div>
                     {isAdmin && (
                       <div style={{ display: "flex", gap: 6 }}>
+                        {onToggleActive && typeof item.is_active === "boolean" && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            disabled={busy}
+                            onClick={() => onToggleActive(item)}
+                          >
+                            {item.is_active ? "Disable" : "Enable"}
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
@@ -259,6 +281,14 @@ export default function DirectoryPage({
           onUpdate={async (id, name, description) => {
             await api.updateSubject(id, { name, description });
             await onRefresh();
+          }}
+          onToggleActive={async (item) => {
+            await api.toggleSubjectActive(item.id, !item.is_active);
+            await onRefresh();
+            notify(
+              `${item.name} marked ${!item.is_active ? "active" : "inactive"}`,
+              "success"
+            );
           }}
           onDelete={async (id) => {
             await api.deleteSubject(id);
